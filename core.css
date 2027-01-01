@@ -697,6 +697,14 @@ details[open] summary::after{transform:translate(-4px, 2px) rotate(225deg)}}
 @keyframes hi{from{opacity:0;transform:translateY(-16px)}}
 .face{font-size:24px;font-weight:800}
 .face.me1{border-radius:50%;width:76px;height:76px;font-size:30px;margin:0 auto 4px;color:var(--ink)}
+.face.me2{width:120px;height:120px;font-size:46px;margin:0 auto}
+.myface{position:relative;flex:none;width:60px;height:60px;min-height:0;padding:0;border:0;border-radius:50%;background:none;box-shadow:none;color:inherit}
+.cam1{position:absolute;right:-5px;bottom:-3px;width:26px;height:26px;border-radius:50%;background:#ffc800;color:#18181a;display:grid;place-items:center;box-shadow:0 0 0 2px var(--up)}
+.cam1 svg{width:15px;height:15px;display:block}
+.crop ~ input[type=range]{display:block;width:264px;min-height:44px;margin:0 auto;padding:0;border:0;background:none;box-shadow:none;accent-color:#ffc800}
+.crop{position:relative;width:264px;height:264px;margin:0 auto;overflow:hidden;border-radius:20px;background:#18181a;touch-action:none;cursor:move;-webkit-user-select:none;user-select:none}
+.crop canvas{position:absolute;left:0;top:0;transform-origin:0 0;max-width:none;display:block}
+.crop::after{content:"";position:absolute;inset:0;top:0;left:0;right:0;bottom:0;border-radius:50%;box-shadow:0 0 0 200px rgba(0,0,0,.55),inset 0 0 0 2px #fff;pointer-events:none}
 dialog.tour{position:fixed;inset:0;top:0;left:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:0;border:0;border-radius:0;background:none;box-shadow:none;overflow:hidden}
 dialog.tour::backdrop{background:none}
 dialog.tour.plain{background:rgba(0,0,0,.66);display:grid;place-items:center}

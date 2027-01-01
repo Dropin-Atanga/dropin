@@ -1,21 +1,5 @@
 "use strict";
 const TURN = { 9: "corner-up-right", 10: "corner-up-right", 11: "corner-up-right", 12: "undo-2", 13: "undo-2", 14: "corner-up-left", 15: "corner-up-left", 16: "corner-up-left", 18: "move-up-right", 19: "move-up-left", 20: "move-up-right", 21: "move-up-left", 23: "move-up-right", 24: "move-up-left", 26: "rotate-cw", 27: "arrow-up", 4: "flag", 5: "flag", 6: "flag" };
-function takeFile(cam = "environment") {
-  return new Promise((ok) => {
-    const f = el("input", { type: "file", accept: "image/*", ...cam ? { capture: cam } : {}, style: "position:fixed;opacity:0;pointer-events:none;min-height:0;height:1px;width:1px;bottom:0" });
-    document.body.append(f);
-    f.onchange = () => {
-      const x = f.files[0];
-      f.remove();
-      ok(x || null);
-    };
-    f.oncancel = () => {
-      f.remove();
-      ok(null);
-    };
-    f.click();
-  });
-}
 async function stamp(file, lines) {
   const u = URL.createObjectURL(file), im = new Image();
   im.src = u;

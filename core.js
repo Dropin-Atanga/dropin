@@ -4394,6 +4394,148 @@ if (!NATIVE && navigator.getInstalledRelatedApps) navigator.getInstalledRelatedA
   if (l.some((x) => x.id ? new URL(x.id, location.origin).pathname === (getApp.key() === "rider" ? "/rider/" : "/") : true)) getApp.got(true);
 }).catch(() => {
 });
+function takeFile(cam = "environment") {
+  return new Promise((ok) => {
+    const f = el("input", { type: "file", accept: "image/*", ...cam ? { capture: cam } : {}, style: "position:fixed;opacity:0;pointer-events:none;min-height:0;height:1px;width:1px;bottom:0" });
+    document.body.append(f);
+    f.onchange = () => {
+      const x = f.files[0];
+      f.remove();
+      ok(x || null);
+    };
+    f.oncancel = () => {
+      f.remove();
+      ok(null);
+    };
+    f.click();
+  });
+}
+/* profile photo: null means never chosen, "" means taken away, otherwise a small square picture */
+const myPic = {
+  asked: {},
+  get(u) {
+    const x = store.get("mypic", null);
+    return u && x && x.id === u.id ? x.p : null;
+  },
+  keep(u, p) {
+    store.set("mypic", { id: u.id, p });
+  },
+  load(u) {
+    if (!u) return Promise.resolve();
+    return this.asked[u.id] = this.asked[u.id] || rpc("dl_my_photo", {}, true).then((p) => this.keep(u, typeof p === "string" ? p : null)).catch(() => {
+      delete this.asked[u.id];
+    });
+  },
+  async save(u, p) {
+    await rpc("dl_my_photo", { pic: p }, true);
+    this.asked[u.id] = Promise.resolve();
+    this.keep(u, p);
+  },
+  edit(u, name, role, done) {
+    const own = this.get(u), has = own == null ? !!hello.photo(u) : !!own, m = el("div", { "aria-live": "polite" });
+    const pick = async (cam) => {
+      const f = await takeFile(cam);
+      if (!f) return;
+      let pic;
+      try {
+        pic = await this.open(f);
+      } catch (e) {
+        return toast("That photo could not be read. Choose another one.", { kind: "bad", icon: "camera" });
+      }
+      d.close();
+      this.crop(u, pic, done);
+    };
+    const gone = has && el("button", { class: "quiet danger", type: "button", onclick: async () => {
+      gone.disabled = true;
+      try {
+        await this.save(u, "");
+        d.close();
+        done();
+        toast("Photo removed", { kind: "ok" });
+      } catch (e) {
+        gone.disabled = false;
+        m.replaceChildren(el("p", { class: "msg bad" }, e.message));
+      }
+    } }, "Remove photo");
+    const d = openDialog("Profile photo", el("div", { class: "db stack" }, hello.face(u, name, "me2"), el("p", { class: "hint", style: "text-align:center" }, role === "rider" ? "Only you see this one. Passengers see the face photo the office checked." : "Only you see this photo."), el("button", { class: "primary", type: "button", onclick: () => pick("") }, "Choose a photo"), el("button", { type: "button", onclick: () => pick("user") }, ic("camera"), "Take a selfie"), gone, m));
+  },
+  /* opens the file, turns it the right way up and makes it light enough to move smoothly */
+  async open(f) {
+    const url = URL.createObjectURL(f), im = new Image();
+    im.src = url;
+    try {
+      await im.decode();
+      const k = Math.min(1, 1400 / Math.max(im.naturalWidth, im.naturalHeight)), c = el("canvas", { width: Math.max(1, Math.round(im.naturalWidth * k)), height: Math.max(1, Math.round(im.naturalHeight * k)) }), g = c.getContext("2d");
+      g.fillStyle = "#fff";
+      g.fillRect(0, 0, c.width, c.height);
+      g.drawImage(im, 0, 0, c.width, c.height);
+      return c;
+    } finally {
+      URL.revokeObjectURL(url);
+    }
+  },
+  crop(u, pic, done) {
+    const V = 264, base = V / Math.min(pic.width, pic.height), at = {};
+    let z = 1, x = pic.width / 2, y = pic.height / 2, gap = 0;
+    const box = el("div", { class: "crop" }, pic), m = el("div", { "aria-live": "polite" });
+    const put = () => {
+      const k = base * z, h = V / 2 / k;
+      x = Math.min(pic.width - h, Math.max(h, x));
+      y = Math.min(pic.height - h, Math.max(h, y));
+      pic.style.transform = `translate(${V / 2 - x * k}px,${V / 2 - y * k}px) scale(${k})`;
+    }, zoom = (n) => {
+      z = Math.min(4, Math.max(1, n));
+      range.value = z;
+      put();
+    };
+    const range = el("input", { type: "range", min: 1, max: 4, step: 0.01, value: 1, "aria-label": "Zoom", oninput: () => zoom(+range.value) });
+    const apart = () => {
+      const [a, b] = Object.values(at);
+      return Math.hypot(a.x - b.x, a.y - b.y);
+    };
+    box.onpointerdown = (e) => {
+      box.setPointerCapture(e.pointerId);
+      at[e.pointerId] = { x: e.clientX, y: e.clientY };
+      if (Object.keys(at).length === 2) gap = apart();
+    };
+    box.onpointermove = (e) => {
+      const p = at[e.pointerId], n = Object.keys(at).length;
+      if (!p) return;
+      const k = base * z * n;
+      x -= (e.clientX - p.x) / k;
+      y -= (e.clientY - p.y) / k;
+      at[e.pointerId] = { x: e.clientX, y: e.clientY };
+      if (n === 2) {
+        const g = apart();
+        if (gap > 0) zoom(z * g / gap);
+        gap = g;
+      }
+      put();
+    };
+    box.onpointerup = box.onpointercancel = (e) => {
+      delete at[e.pointerId];
+    };
+    const use = el("button", { class: "primary", type: "button", onclick: async () => {
+      use.disabled = no.disabled = true;
+      m.replaceChildren(el("p", { class: "row hint" }, el("span", { class: "spin" }), "Saving…"));
+      try {
+        const w = pic.width && V / (base * z), c = el("canvas", { width: 320, height: 320 });
+        c.getContext("2d").drawImage(pic, x - w / 2, y - w / 2, w, w, 0, 0, 320, 320);
+        let q = 0.85, s = c.toDataURL("image/jpeg", q);
+        while (s.length > 58e3 && q > 0.3) s = c.toDataURL("image/jpeg", q -= 0.1);
+        await this.save(u, s);
+        d.close();
+        done();
+        toast("Profile photo saved", { kind: "ok", icon: "camera" });
+      } catch (e) {
+        m.replaceChildren(el("p", { class: "msg bad" }, e.message));
+        use.disabled = no.disabled = false;
+      }
+    } }, "Save photo"), no = el("button", { type: "button", onclick: () => d.close() }, "Cancel");
+    const d = openDialog("Move and zoom", el("div", { class: "db stack" }, box, range, m), el("div", { class: "foot row fill" }, no, use));
+    put();
+  }
+};
 /* the greeting, the walkthrough for new people, and the separate one about Get app */
 const hello = {
   async user() {
@@ -4408,17 +4550,31 @@ const hello = {
     const m = u && u.user_metadata || {}, p = m.avatar_url || m.picture || "";
     return /^https:\/\//.test(p) ? p : "";
   },
-  /* the person's own picture, or the first letter of their name */
+  /* the person's own picture, else the one from Google, else the first letter of their name */
   face(u, name, cls) {
-    const letter = (name || "?").charAt(0).toUpperCase(), box = el("div", { class: "face " + (cls || "") }, letter), p = this.photo(u);
-    if (p) {
+    const letter = (name || "?").charAt(0).toUpperCase(), box = el("div", { class: "face " + (cls || "") }, letter);
+    let now = "";
+    const paint = () => {
+      const own = myPic.get(u), p = own == null ? this.photo(u) : own;
+      if (p === now) return;
+      now = p;
+      if (!p) return box.replaceChildren(letter);
       const i = new Image();
       i.alt = "";
       i.referrerPolicy = "no-referrer";
-      i.onload = () => box.replaceChildren(i);
+      i.onload = () => now === p && box.replaceChildren(i);
       i.src = p;
-    }
+    };
+    paint();
+    myPic.load(u).then(paint);
     return box;
+  },
+  /* the same picture as a button that opens the photo choices */
+  mine(u, name, role) {
+    if (!u) return this.face(u, name);
+    const b = el("button", { class: "myface", type: "button", "aria-label": "Change your profile photo", onclick: () => myPic.edit(u, name, role, draw) }), draw = () => b.replaceChildren(this.face(u, name), el("span", { class: "cam1" }, ic("camera")));
+    draw();
+    return b;
   },
   first: (n) => (n || "").trim().split(/\s+/)[0] || "",
   /* remembers that somebody just signed in, so the next screen can greet them */
@@ -4755,7 +4911,7 @@ const voice = (() => {
   phoneVoice.subs.add(tell);
   function load() {
     if (!ctx || loading) return loading;
-    loading = fetch(appUrl("voice.json?v=46")).then((r) => {
+    loading = fetch(appUrl("voice.json?v=47")).then((r) => {
       if (!r.ok) throw 0;
       return r.json();
     }).then(async (j) => {
@@ -5556,7 +5712,7 @@ async function accountMenu(role, run) {
     if (await needAccount(role, "Sign in")) location.reload();
     return;
   }
-  const who = await hello.user(), d = openDialog("Your account", el("div", { class: "db stack" }, el("div", { class: "row nowrap" }, hello.face(who, me.name), el("div", { class: "grow" }, el("b", { class: "cut" }, me.name || "No name"), el("span", { class: "hint" }, me.phone ? "+" + me.phone : ""))), alerts.row(), modeRow(), TOURS[role] && el("button", { type: "button", onclick: () => {
+  const who = await hello.user(), d = openDialog("Your account", el("div", { class: "db stack" }, el("div", { class: "row nowrap" }, hello.mine(who, me.name, role), el("div", { class: "grow" }, el("b", { class: "cut" }, me.name || "No name"), el("span", { class: "hint" }, me.phone ? "+" + me.phone : ""))), alerts.row(), modeRow(), TOURS[role] && el("button", { type: "button", onclick: () => {
     d.close();
     tour(role, who, me.name);
   } }, "How Dropin works"), role !== "rider" && el("a", { class: "btn", href: appUrl("rider/") }, "Drive with us"), role === "rider" && el("a", { class: "btn", href: appUrl("") }, "Book a ride or send a package"), el("button", { type: "button", onclick: async () => {
