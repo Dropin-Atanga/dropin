@@ -19,3 +19,10 @@ begin
 end $function$;
 revoke all on function public.dl_my_photo(text) from public,anon,authenticated;
 grant execute on function public.dl_my_photo(text) to authenticated,service_role;
+-- the driver of a running trip sees the customer's photo: on a ride until it ends, on a package until it is collected
+create or replace function public.dl_rider_face(token text,stop uuid) returns text
+language sql stable security definer set search_path to '' as $function$
+  select nullif(p.pic,'') from public.dl_runs r join public.dl_stops s on s.run_id=r.id join public.dl_my_photos p on p.user_id=s.sender
+  where length(token)>10 and r.rider_token=token and s.id=stop and s.status in('waiting','next','arrived') and (s.kind='ride' or s.picked_at is null) $function$;
+revoke all on function public.dl_rider_face(text,uuid) from public,anon,authenticated;
+grant execute on function public.dl_rider_face(text,uuid) to anon,authenticated,service_role;
