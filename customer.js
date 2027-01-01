@@ -147,7 +147,7 @@ async function home() {
       const u = await hello.user();
       go("home");
       setTimeout(() => tour("customer", u, (u && u.user_metadata || {}).full_name || (u && u.user_metadata || {}).name || ""), 60);
-    } }), getApp.button("row1"), LEGAL && row("shield-check", "Privacy", { href: SITE_ + "privacy/", target: "_blank", rel: "noopener" }), LEGAL && store.has("g2g-account") && row("user", "Delete my account", { onclick: deleteAccount })].filter(Boolean))), nav());
+    } }), getApp.button("row1"), row("shield-check", "Privacy", { href: SITE_ + "privacy/", target: "_blank", rel: "noopener" }), LEGAL && store.has("g2g-account") && row("user", "Delete my account", { onclick: deleteAccount })].filter(Boolean))), nav());
     let me = null, err = "";
     if (store.has("g2g-account")) {
       box.replaceChildren(el("p", { class: "row hint" }, el("span", { class: "spin" }), "Loading your account…"));

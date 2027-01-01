@@ -3812,6 +3812,28 @@ store.has = (k) => {
   }
 };
 window.dropinAuth = () => auth.client();
+/* Google sends people straight back to dropin-app.com, so its page names Dropin's own address and not the database's.
+   The three addresses must be listed as redirect URIs of this client in Google Cloud */
+const GOOGLE_ID = "647561484558-movnrcm9kui6tuvmg525rpkfs6d1mq4d.apps.googleusercontent.com";
+const google = {
+  home: () => SITE_ + (document.body.classList.contains("rider") ? "rider/" : document.body.classList.contains("office") ? "office/" : ""),
+  able: () => !NATIVE && webUrl() === google.home() && !!(window.crypto && crypto.subtle),
+  word: () => [...crypto.getRandomValues(new Uint8Array(24))].map((b) => b.toString(16).padStart(2, "0")).join(""),
+  async open() {
+    const n = google.word(), s = google.word(), hash = [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(n)))].map((b) => b.toString(16).padStart(2, "0")).join("");
+    store.set("goog", { n, s, at: Date.now() });
+    location.assign("https://accounts.google.com/o/oauth2/v2/auth?" + new URLSearchParams({ client_id: GOOGLE_ID, redirect_uri: google.home(), response_type: "id_token", scope: "openid email profile", nonce: hash, state: s, prompt: "select_account" }));
+  },
+  /* only accepts an answer to a sign-in that this phone started */
+  async back(q) {
+    const g = store.get("goog", null);
+    store.set("goog", null);
+    if (!g || g.s !== q.get("state") || Date.now() - g.at > 36e5) throw new Error("Sign-in did not finish. Try again.");
+    const { data, error } = await (await auth.client()).auth.signInWithIdToken({ provider: "google", token: q.get("id_token"), nonce: g.n });
+    if (error) throw error;
+    return data.session;
+  }
+};
 function accountForm(role, done) {
   let mode = "in";
   const box = el("form", { class: "stack", novalidate: true }), msg = el("div", { class: "stack", "aria-live": "polite" });
@@ -3829,6 +3851,7 @@ function accountForm(role, done) {
     goog.disabled = true;
     store.set("back", { h: /^#t=/.test(location.hash) ? location.hash : "", go: auth.then || "", at: Date.now() });
     try {
+      if (google.able()) return await google.open();
       const { data, error } = await (await auth.client()).auth.signInWithOAuth({ provider: "google", options: { redirectTo: NATIVE ? NATIVE.site + "app/" : webUrl(), skipBrowserRedirect: !!NATIVE, queryParams: { prompt: "select_account" } } });
       if (error) throw error;
       if (NATIVE) {
@@ -3924,13 +3947,18 @@ function accountForm(role, done) {
 async function begin(boot) {
   const h = location.hash + location.search, tk = h.match(/^#t=(\w{32})$/);
   setTimeout(() => alerts.fresh(tk ? tk[1] : void 0), 3e3);
-  if (!/access_token=|error=|error_description=/.test(h)) return boot();
+  if (!/access_token=|id_token=|error=|error_description=/.test(h)) return boot();
   auth.busy = true;
   const b = store.get("back", null), back = b && Date.now() - b.at < 864e5 ? b : { h: "", go: "" }, role = document.body.classList.contains("rider") ? "rider" : document.body.classList.contains("customer") ? "customer" : "";
   let ok = false, why = "";
   $("#app").replaceChildren(el("main", { class: "home" }, el("p", { class: "row" }, el("span", { class: "spin" }), "Signing you in…")));
-  if (/access_token=/.test(h)) try {
-    const s = (await (await auth.client()).auth.getSession()).data.session;
+  if (/access_token=|id_token=/.test(h)) try {
+    let s;
+    if (/id_token=/.test(h)) {
+      const q = new URLSearchParams(location.hash.slice(1));
+      history.replaceState(null, "", pageUrl());
+      s = await google.back(q);
+    } else s = (await (await auth.client()).auth.getSession()).data.session;
     if (!s) throw new Error("Sign-in did not finish. Try again.");
     const u = s.user.user_metadata || {};
     await joinAs(role, "", "", u);
@@ -4449,7 +4477,7 @@ function tour(role, u, name) {
   });
 }
 addEventListener("hashchange", () => {
-  if (!auth.busy && !/access_token/.test(location.hash)) location.reload();
+  if (!auth.busy && !/access_token|id_token/.test(location.hash)) location.reload();
 });
 const docUrl = (p) => CONFIG.db + "/storage/v1/object/" + p, docHead = async () => ({ apikey: CONFIG.dbKey, Authorization: "Bearer " + await auth.token() }), docSeen = {};
 const docGet = (p) => docSeen[p] = docSeen[p] || (async () => {
@@ -4656,7 +4684,7 @@ const voice = (() => {
   phoneVoice.subs.add(tell);
   function load() {
     if (!ctx || loading) return loading;
-    loading = fetch(appUrl("voice.json?v=43")).then((r) => {
+    loading = fetch(appUrl("voice.json?v=45")).then((r) => {
       if (!r.ok) throw 0;
       return r.json();
     }).then(async (j) => {
@@ -5469,7 +5497,7 @@ async function accountMenu(role, run) {
     await auth.out();
     location.replace(pageUrl());
     location.reload();
-  } }, "Sign out"), LEGAL && el("div", { class: "row fill" }, el("a", { class: "btn quiet", href: SITE_ + "privacy/", target: "_blank", rel: "noopener" }, "Privacy"), el("button", { class: "quiet danger", type: "button", onclick: () => {
+  } }, "Sign out"), el("div", { class: "row fill" }, el("a", { class: "btn quiet", href: SITE_ + "privacy/", target: "_blank", rel: "noopener" }, "Privacy"), LEGAL && el("button", { class: "quiet danger", type: "button", onclick: () => {
     d.close();
     deleteAccount();
   } }, "Delete my account"))));
