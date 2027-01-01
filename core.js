@@ -4457,7 +4457,7 @@ const myPic = {
         m.replaceChildren(el("p", { class: "msg bad" }, e.message));
       }
     } }, "Remove photo");
-    const d = openDialog("Profile photo", el("div", { class: "db stack" }, hello.face(u, name, "me2"), el("p", { class: "hint", style: "text-align:center" }, role === "rider" ? "Only you see this one. Passengers see the face photo the office checked." : "Only you see this photo."), el("button", { class: "primary", type: "button", onclick: () => pick("") }, "Choose a photo"), el("button", { type: "button", onclick: () => pick("user") }, ic("camera"), "Take a selfie"), gone, m));
+    const d = openDialog("Profile photo", el("div", { class: "db stack" }, hello.face(u, name, "me2"), el("p", { class: "hint", style: "text-align:center" }, role === "rider" ? "Passengers see the face photo the office checked, not this one. If you book a trip yourself, your driver sees this one." : "Your driver sees this photo during a trip, so they can find you."), el("button", { class: "primary", type: "button", onclick: () => pick("") }, "Choose a photo"), el("button", { type: "button", onclick: () => pick("user") }, ic("camera"), "Take a selfie"), gone, m));
   },
   /* opens the file, turns it the right way up and makes it light enough to move smoothly */
   async open(f) {
@@ -4911,7 +4911,7 @@ const voice = (() => {
   phoneVoice.subs.add(tell);
   function load() {
     if (!ctx || loading) return loading;
-    loading = fetch(appUrl("voice.json?v=47")).then((r) => {
+    loading = fetch(appUrl("voice.json?v=48")).then((r) => {
       if (!r.ok) throw 0;
       return r.json();
     }).then(async (j) => {

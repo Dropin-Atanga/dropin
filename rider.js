@@ -913,6 +913,22 @@ async function ride(token, mine) {
       oops(e);
     }
   }
+  /* the customer's own photo, only when they added one */
+  const custPic = {}, custFace = (s) => {
+    const who = s.from_name || "the customer", box = el("button", { class: "face", type: "button", "aria-label": "Photo of " + who, hidden: true }), show = (u) => {
+      if (!/^data:image\/jpeg;base64,/.test(u || "")) return;
+      box.replaceChildren(el("img", { src: u, alt: "" }));
+      box.hidden = false;
+      box.onclick = () => openDialog(who, el("div", { class: "db" }, el("img", { class: "full", src: u, alt: "Photo of " + who })));
+    };
+    if (s.kind !== "ride" && s.picked_at) return box;
+    const c = custPic[s.id];
+    if (c && !c.then) show(c.u);
+    else (c || (custPic[s.id] = rpc("dl_rider_face", { token, stop: s.id }).then((u) => (custPic[s.id] = { u }).u))).then(show).catch(() => {
+      delete custPic[s.id];
+    });
+    return box;
+  };
   function draw() {
     var _a;
     if (!data) return;
@@ -968,7 +984,7 @@ async function ride(token, mine) {
       } });
       B(
         prog(2, true),
-        el("div", {}, el("p", { class: "hint" }, "At the pickup point"), el("h1", {}, "Pick up " + t.who)),
+        el("div", { class: "row nowrap" }, custFace(s), el("div", { class: "grow" }, el("p", { class: "hint" }, "At the pickup point"), el("h1", {}, "Pick up " + t.who))),
         waitBox(s.at_pickup, s.pick_m <= 150),
         t.hint && el("p", { style: "font-size:18px" }, t.hint),
         stopAsk(s),
@@ -991,7 +1007,7 @@ async function ride(token, mine) {
       }) }, busy_ ? el("span", { class: "spin" }) : ic("camera"), busy_ ? "Saving the photo" : "Take photo of the package");
       B(
         prog(2),
-        el("div", {}, el("h1", {}, "Collect from " + t.who)),
+        el("div", { class: "row nowrap" }, custFace(s), el("h1", { class: "grow" }, "Collect from " + t.who)),
         !s.got_at && s.at_pickup && waitBox(s.at_pickup, s.pick_m <= 150 && "pack"),
         +s.wait_fee > 0 && el("p", { class: "hint" }, "Includes " + money(+s.wait_fee) + " waiting time, paid by the sender"),
         t.hint && el("p", { style: "font-size:18px" }, t.hint),
@@ -1017,7 +1033,7 @@ async function ride(token, mine) {
       const w = where(), gate = stage === "gate", t = T(s);
       B(
         prog(gate ? 4 : t.drop ? 3 : 1, t.ride),
-        el("div", { class: "goal" }, el("div", { class: "grow" }, el("p", { class: "hint" }, gate ? "At the drop-off" : t.ride ? t.drop ? "Take " + t.who + " to" : "Pick up " + t.who : t.drop ? "Deliver to " + t.who : "Pick up from " + t.who), el("h2", {}, gate ? t.who : t.place), t.via && el("p", { class: "hint" }, "Extra stop, then " + s.place)), !gate && el("div", { style: "text-align:right" }, el("div", { class: "disp num left-m" }, w ? fmtD(w.m) : "…"), el("div", { class: "hint num left-s" }, w && w.s != null ? "about " + fmtT(Math.max(60, w.s)) : ""))),
+        el("div", { class: "goal" }, !gate && custFace(s), el("div", { class: "grow" }, el("p", { class: "hint" }, gate ? "At the drop-off" : t.ride ? t.drop ? "Take " + t.who + " to" : "Pick up " + t.who : t.drop ? "Deliver to " + t.who : "Pick up from " + t.who), el("h2", {}, gate ? t.who : t.place), t.via && el("p", { class: "hint" }, "Extra stop, then " + s.place)), !gate && el("div", { style: "text-align:right" }, el("div", { class: "disp num left-m" }, w ? fmtD(w.m) : "…"), el("div", { class: "hint num left-s" }, w && w.s != null ? "about " + fmtT(Math.max(60, w.s)) : ""))),
         !gate && endAsk(s),
         !gate && stopAsk(s),
         t.hint && el("p", { style: "font-size:18px" }, t.hint),
