@@ -711,3 +711,5 @@ dialog.tour.plain{background:rgba(0,0,0,.66);display:grid;place-items:center}
 .dots i{width:8px;height:8px;border-radius:50%;background:var(--mute);opacity:.35}
 .dots i.on{background:#ffc800;opacity:1;width:22px;border-radius:5px}
 @media(prefers-reduced-motion:reduce){.greet,.hole1{animation:none;transition:none}}
+input.otp{font-size:30px;font-weight:700;letter-spacing:.28em;text-align:center;font-variant-numeric:tabular-nums}
+.mailto{overflow-wrap:anywhere}

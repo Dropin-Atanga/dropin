@@ -3864,21 +3864,88 @@ function accountForm(role, done) {
     }
   } }, "Continue with Google");
   const mailOk = () => /^\S+@\S+\.\S+$/.test(mail.i.value.trim()) || (say("Type your email first."), mail.i.focus(), false);
-  const later = async (b, fn, ok) => {
-    if (!mailOk()) return;
+  /* a 6-digit code from the email, typed here so people stay in the app. The phone may close the page while they read the email, so what it waits for is kept for an hour */
+  const pin = f("Code from the email", { inputMode: "numeric", autocomplete: "one-time-code", maxLength: 9, class: "otp" }), fresh = f("New password", { type: "password", autocomplete: "new-password" });
+  let proved = false, kind = "";
+  const ask = async (k, t) => {
+    const a = (await auth.client()).auth, { error } = k === "recovery" ? await a.resetPasswordForEmail(t) : await a.resend({ type: "signup", email: t });
+    if (error) throw error;
+  };
+  const slow = (e) => /rate|seconds|limit/i.test(e.message || "") ? "Too many emails were asked for. Wait a few minutes, then try again." : e.message || "The email could not be sent.";
+  const rest = (b) => {
     b.disabled = true;
-    try {
-      const { error } = await fn((await auth.client()).auth, mail.i.value.trim());
-      if (error) throw error;
-      say(ok, "ok");
-    } catch (e) {
-      say(/rate|seconds|limit/i.test(e.message || "") ? "Too many emails were asked for. Wait a few minutes, then try again." : e.message || "The email could not be sent.", "bad");
-    }
     setTimeout(() => b.disabled = false, 3e4);
   };
-  const forgot = el("button", { class: "quiet", type: "button", onclick: () => later(forgot, (a, m) => a.resetPasswordForEmail(m, { redirectTo: CONFIG.reset }), "If this email has an account, a link to set a password is on its way from Dropin. Check Spam too.") }, "Forgot or never set a password?");
-  const resend = el("button", { type: "button", onclick: () => later(resend, (a, m) => a.resend({ type: "signup", email: m, options: { emailRedirectTo: webUrl() } }), "Sent again. Check Spam too.") }, "Send the email again");
+  const codes = (k, t) => {
+    kind = k;
+    proved = false;
+    mode = "code";
+    mail.i.value = t;
+    pin.i.value = fresh.i.value = "";
+    store.set("code", { k, t, at: Date.now() });
+    draw();
+  };
+  const leave = () => {
+    store.set("code", null);
+    mode = "in";
+    msg.replaceChildren();
+    draw();
+  };
+  const forgot = el("button", { class: "quiet", type: "button", onclick: async () => {
+    if (!mailOk()) return;
+    forgot.disabled = true;
+    const t = mail.i.value.trim();
+    try {
+      await ask("recovery", t);
+      codes("recovery", t);
+      msg.replaceChildren();
+      rest(again);
+    } catch (e) {
+      say(slow(e), "bad");
+    }
+    forgot.disabled = false;
+  } }, "Forgot or never set a password?");
+  const again = el("button", { type: "button", onclick: async () => {
+    rest(again);
+    try {
+      await ask(kind, mail.i.value.trim());
+      say("Sent again. Use the newest code. Check Spam too.", "ok");
+    } catch (e) {
+      say(slow(e), "bad");
+    }
+  } }, "Send the code again"), other = el("button", { class: "quiet", type: "button", onclick: leave }, "Go back");
+  const prove = async () => {
+    const t = mail.i.value.trim(), n = pin.i.value.replace(/\D/g, "");
+    if (!proved && n.length !== 6) return say("Type the 6 numbers from the email."), pin.i.focus();
+    if (kind === "recovery" && fresh.i.value.length < 8) return say("Use at least 8 characters for the new password."), fresh.i.focus();
+    go.disabled = true;
+    try {
+      const a = (await auth.client()).auth;
+      if (!proved) {
+        const { data, error } = await a.verifyOtp({ email: t, token: n, type: kind === "recovery" ? "recovery" : "email" });
+        if (error || !data.session) throw new Error(error && /fetch|network/i.test(error.message) ? "No connection. Check your internet and try again." : "That code is not right, or it is more than an hour old. Check the newest email, or send the code again.");
+        proved = true;
+      }
+      if (kind === "recovery") {
+        const { error } = await a.updateUser({ password: fresh.i.value });
+        if (error && !/different from the old/i.test(error.message)) throw error;
+      }
+      store.set("code", null);
+      const me = await joinAs(role, "", "", (await a.getSession()).data.session.user.user_metadata || {});
+      hello.mark();
+      if (kind === "recovery") toast("Your new password is saved", { kind: "ok" });
+      done(me.me);
+    } catch (e) {
+      say(e.message || "That did not work. Try again.", "bad");
+    }
+    go.disabled = false;
+  };
   function draw() {
+    if (mode === "code") {
+      go.textContent = kind === "recovery" ? "Save and sign in" : "Confirm";
+      box.replaceChildren(...[el("h2", {}, kind === "recovery" ? "Set a new password" : "Confirm your email"), el("p", {}, kind === "recovery" ? "If this email has a Dropin account, a code is on its way to " : "We sent a code to ", el("b", { class: "mailto" }, mail.i.value.trim()), ". Check Spam too."), pin.n, kind === "recovery" && fresh.n, msg, go, again, other].filter(Boolean));
+      return;
+    }
     const up = mode === "up";
     go.textContent = up ? "Create account" : "Sign in";
     swap.textContent = up ? "I already have an account" : "Create an account with email";
@@ -3892,6 +3959,7 @@ function accountForm(role, done) {
   };
   box.onsubmit = async (e) => {
     e.preventDefault();
+    if (mode === "code") return prove();
     const up = mode === "up";
     if (!mailOk()) return;
     if (!pass.i.value) return say("Enter your password.");
@@ -3904,7 +3972,7 @@ function accountForm(role, done) {
         const me2 = await rpc("dl_me");
         if (!me2.open) throw new Error("New accounts are closed for now.");
         store.set("back", { h: /^#t=/.test(location.hash) ? location.hash : "", go: auth.then || "", at: Date.now() });
-        const { data, error } = await c.auth.signUp({ ...cred, options: { emailRedirectTo: webUrl(), data: { app: "delivery", name: name.i.value.trim(), phone: phoneIntl(phone.i.value) } } });
+        const { data, error } = await c.auth.signUp({ ...cred, options: { data: { app: "delivery", name: name.i.value.trim(), phone: phoneIntl(phone.i.value) } } });
         if (error) throw error;
         if (!data.session) {
           if (data.user && data.user.identities && !data.user.identities.length) {
@@ -3914,9 +3982,9 @@ function accountForm(role, done) {
               return have();
             }
           } else {
-            mode = "in";
-            draw();
-            say("We sent an email to " + cred.email + " from Dropin. Tap the link in it to confirm. Check Spam too.", "ok", resend);
+            codes("signup", cred.email);
+            msg.replaceChildren();
+            rest(again);
             go.disabled = false;
             return;
           }
@@ -3925,7 +3993,8 @@ function accountForm(role, done) {
         const { error } = await c.auth.signInWithPassword(cred);
         if (error) {
           if (/confirm/i.test(error.message)) {
-            say("Confirm your email first. Open the link we sent you.", "", resend);
+            codes("signup", cred.email);
+            say("Confirm your email first. Use the code we sent, or tap Send the code again.");
             go.disabled = false;
             return;
           }
@@ -3941,7 +4010,9 @@ function accountForm(role, done) {
     }
     go.disabled = false;
   };
-  draw();
+  const w = store.get("code", null);
+  if (w && Date.now() - w.at < 36e5) codes(w.k, w.t), store.set("code", w);
+  else draw();
   return box;
 }
 async function begin(boot) {
@@ -4684,7 +4755,7 @@ const voice = (() => {
   phoneVoice.subs.add(tell);
   function load() {
     if (!ctx || loading) return loading;
-    loading = fetch(appUrl("voice.json?v=45")).then((r) => {
+    loading = fetch(appUrl("voice.json?v=46")).then((r) => {
       if (!r.ok) throw 0;
       return r.json();
     }).then(async (j) => {
