@@ -22,7 +22,7 @@ async function office() {
     } }, "Sign out and switch account") : el("div", { class: "loc" }, accountForm("", office)), el("a", { class: "btn quiet", href: appUrl("") }, "I want to send a package")]);
     return;
   }
-  let shops = null, shopErr = "", data = null, L_ = null, known = null, feedN = 8, tab = "live", map = null, sig = "", first = true, open = null;
+  let pins = null, sub = "vendors", shops = null, shopErr = "", data = null, L_ = null, known = null, feedN = 8, tab = "live", map = null, sig = "", first = true, open = null;
   const was = {}, sh = shell(0.6);
   hello.when("", null, () => true);
   $("#app").replaceChildren(sh.root);
@@ -55,7 +55,7 @@ async function office() {
         m.length ? map.fit(m) : map.focus(GH, 13);
       }
     }
-    const k = JSON.stringify([tab, tab === "live" && [L_ && { ...L_, now: 0 }, alarms().map((x) => x.key + x.t), feedN], O, shops, shopErr, R.map((r) => {
+    const k = JSON.stringify([tab, tab === "live" && [L_ && { ...L_, now: 0 }, alarms().map((x) => x.key + x.t), feedN], O, pins, sub, shops, shopErr, R.map((r) => {
       var _a2, _b2;
       return [r.id, r.stars, r.state, r.ride, r.plate, r.online, r.busy, r.name, (_a2 = r.docs) == null ? void 0 : _a2.state, (_b2 = r.docs) == null ? void 0 : _b2.sent, r.twin];
     })]);
@@ -104,7 +104,11 @@ async function office() {
       { class: "body stack", style: "align-content:start" },
       tab === "reports" && reportsBox(),
       tab === "live" && liveBox(al, row, O),
-      ...["live", "reports"].includes(tab) ? [] : tab === "orders" ? [el("h1", {}, "Trips"), pend.length > 0 && el("div", { class: "stack" }, el("h2", {}, pend.length === 1 ? "Rider waiting for approval" : pend.length + " riders waiting for approval"), el("div", { class: "list" }, pend.map(rider))), L.length ? el("div", { class: "list" }, [...bad.filter((o) => !live(o)), ...L].map(row)) : bad.length ? el("div", { class: "list" }, bad.map(row)) : none("Nothing in progress. New requests appear here by themselves."), el("details", {}, el("summary", {}, "Finished, last 7 days"), el("div", { class: "list", style: "padding-top:8px" }, O.filter((o) => !live(o) && o.dispute !== "open").map(row)))].filter(Boolean) : tab === "vendors" ? [el("h1", {}, "Vendors"), el("button", { class: "primary big1", type: "button", onclick: () => vendorForm() }, ic("plus"), "Add vendor"), shopErr ? el("p", { class: "msg bad" }, shopErr) : !shops ? el("p", { class: "row hint" }, el("span", { class: "spin" }), "Loading…") : shops.length ? el("div", { class: "list" }, shops.map(shopRow)) : none("No vendors yet. Add food joints, clothes sellers and other shops, so customers can choose them as the pickup point.")] : [el("h1", {}, "Riders"), R.length ? el("div", { class: "list" }, R.map(rider)) : none("No riders yet. Share this link with them: " + appUrl("rider/"))]
+      ...["live", "reports"].includes(tab) ? [] : tab === "orders" ? [el("h1", {}, "Trips"), pend.length > 0 && el("div", { class: "stack" }, el("h2", {}, pend.length === 1 ? "Rider waiting for approval" : pend.length + " riders waiting for approval"), el("div", { class: "list" }, pend.map(rider))), L.length ? el("div", { class: "list" }, [...bad.filter((o) => !live(o)), ...L].map(row)) : bad.length ? el("div", { class: "list" }, bad.map(row)) : none("Nothing in progress. New requests appear here by themselves."), el("details", {}, el("summary", {}, "Finished, last 7 days"), el("div", { class: "list", style: "padding-top:8px" }, O.filter((o) => !live(o) && o.dispute !== "open").map(row)))].filter(Boolean) : tab === "vendors" ? [el("h1", {}, sub === "vendors" ? "Vendors" : "Places"), el("div", { class: "seg", role: "group", "aria-label": "Show" }, [["vendors", "Vendors"], ["places", "Places"]].map(([k, t]) => el("button", { type: "button", "aria-pressed": String(sub === k), onclick: () => {
+        sub = k;
+        draw();
+        if (k === "places") loadPins();
+      } }, t))), ...sub === "places" ? placesBox(none) : [el("button", { class: "primary big1", type: "button", onclick: () => vendorForm() }, ic("plus"), "Add vendor"), shopErr ? el("p", { class: "msg bad" }, shopErr) : !shops ? el("p", { class: "row hint" }, el("span", { class: "spin" }), "Loading…") : shops.length ? el("div", { class: "list" }, shops.map(shopRow)) : none("No vendors yet. Add food joints, clothes sellers and other shops, so customers can choose them as the pickup point.")]] : [el("h1", {}, "Riders"), R.length ? el("div", { class: "list" }, R.map(rider)) : none("No riders yet. Share this link with them: " + appUrl("rider/"))]
     ), nav);
     sh.panel.scrollTop = at;
   }
@@ -237,6 +241,56 @@ async function office() {
     } catch (e) {
       box.replaceChildren(el("p", { class: "msg bad" }, e.message));
     }
+  }
+  /* places that are missing from the map. Once pinned, everybody finds them in the search */
+  const KNOWN = { Winneba: ["Low Cost", "Yepemso", "Nkwantanan", "Kundum", "Abasraba", "Girls-Ase", "Gyatakrom", "Essuekyir", "Atakyedo", "Gyangyanadze"] };
+  async function loadPins() {
+    try {
+      pins = await rpc("dl_places");
+      store.set("pins", pins);
+      setPins(pins);
+      await placesReady();
+    } catch (e) {
+      pins = pins || [];
+      toast(e.message, { kind: "bad" });
+    }
+    if (data) draw();
+  }
+  function placesBox(none) {
+    if (!pins) return [el("p", { class: "row hint" }, el("span", { class: "spin" }), "Loading…")];
+    const has = (n) => allPlaces().some((p) => p[3] && plain(p[0]).replace(/ /g, "") === plain(n).replace(/ /g, "")), miss = Object.entries(KNOWN).map(([t, l]) => [t, l.filter((n) => !has(n))]).filter((x) => x[1].length);
+    return [el("p", { class: "hint" }, "Add areas, junctions, hostels and landmarks that people search for. They show in the search at once."), el("button", { class: "primary big1", type: "button", onclick: () => placeForm() }, ic("plus"), "Add place"), ...miss.map(([t, l]) => el("div", { class: "stack", style: "gap:10px" }, el("h3", {}, "Areas of " + t + " without a pin"), el("div", { class: "chipsrow" }, l.map((n) => el("button", { type: "button", onclick: () => placeForm({ name: n, kind: "Area" }) }, ic("map-pin"), n))))), pins.length ? el("div", { class: "list" }, pins.map((p) => el("div", { class: "item" }, el("b", {}, p.name), el("span", { class: "hint" }, [p.kind, (areaOf(p) || {}).name, p.alt && "also: " + p.alt].filter(Boolean).join(", ")), el("div", { class: "row", style: "margin-top:8px" }, el("button", { type: "button", onclick: () => placeForm(p) }, "Edit"), el("button", { class: "quiet danger", type: "button", onclick: () => popup({ icon: "triangle-alert", kind: "warn", title: "Remove " + p.name + "?", text: "People no longer find it in the search.", actions: [{ label: "Remove", on: () => rpc("dl_boss_place", { act: "remove", d: { id: p.id } }, true).then(loadPins).catch((e) => toast(e.message, { kind: "bad" })) }, { label: "Keep it", primary: true }] }) }, "Remove"))))) : none("No places added yet.")];
+  }
+  function placeForm(p = {}) {
+    const F = { id: p.id || null, name: p.name || "", alt: p.alt || "", kind: p.kind || "Area", lat: p.lat == null ? null : p.lat, lng: p.lng == null ? null : p.lng }, name = el("input", { value: F.name, maxLength: 60, autocomplete: "off", placeholder: "Low Cost", oninput: () => F.name = name.value }), alt = el("input", { value: F.alt, maxLength: 120, autocomplete: "off", placeholder: "Lowcost, Estates", oninput: () => F.alt = alt.value }), kinds = el("div", { class: "chipsrow", role: "group", "aria-label": "Kind of place" }), spot = el("div"), m = el("div", { "aria-live": "polite" });
+    const dk = () => kinds.replaceChildren(...["Area", "Junction", "Hostel", "School", "Church", "Market", "Station", "Landmark"].map((k) => el("button", { type: "button", "aria-pressed": String(F.kind === k), onclick: () => {
+      F.kind = k;
+      dk();
+    } }, k))), ds = () => spot.replaceChildren(el("div", { class: "doc" + (F.lat != null ? " has" : "") }, el("div", { class: "dpic" }, ic("map-pin")), el("div", { class: "grow" }, el("b", {}, "Where it is"), el("span", { class: "hint" }, F.lat != null ? "Pin set at " + F.lat.toFixed(5) + ", " + F.lng.toFixed(5) : "For an area, use the middle or the main junction."), el("div", { class: "row" }, el("button", { type: "button", onclick: async () => {
+      const q = await pickPlace("place", F.lat != null ? { lat: F.lat, lng: F.lng } : null);
+      if (!q) return;
+      F.lat = q.lat;
+      F.lng = q.lng;
+      m.replaceChildren();
+      ds();
+    } }, ic("map"), F.lat != null ? "Move the pin" : "Set the pin")))));
+    dk();
+    ds();
+    const go = el("button", { class: "primary big1", type: "button", onclick: async () => {
+      if (F.name.trim().length < 2) return m.replaceChildren(el("p", { class: "msg" }, "Write the name."));
+      if (F.lat == null) return m.replaceChildren(el("p", { class: "msg" }, "Set the pin first."));
+      go.disabled = true;
+      try {
+        await rpc("dl_boss_place", { act: "save", d: F }, true);
+        d.close();
+        toast(F.name.trim() + " is in the search now", { kind: "ok" });
+        loadPins();
+      } catch (e) {
+        m.replaceChildren(el("p", { class: "msg bad" }, e.message));
+      }
+      go.disabled = false;
+    } }, "Save place");
+    const d = openDialog(F.id ? "Edit " + F.name : "Add place", el("div", { class: "db stack" }, el("label", {}, "Name", name), kinds, spot, el("label", {}, "Other names or spellings (optional)", alt, el("span", { class: "hint" }, "So people find it however they write it.")), m), el("div", { class: "foot" }, go), "tall");
   }
   async function loadShops() {
     try {

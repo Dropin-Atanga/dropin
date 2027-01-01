@@ -1,40 +1,40 @@
 "use strict";
 const FRESH = { kind: "package", people: "1", ref: "", from: null, to: null, vehicle: "bike", step: 1, name: "", phone: "", item: "", landmark: "", from_note: "", cash: "", pay_by: "sender", pay_how: "cash", my_phone: "", other: false };
-/* shops the office added. The last list is kept, so it also opens with a weak signal */
-const vendors = {
-  list: store.get("vendors", []),
-  async load() {
-    const l = await rpc("dl_vendors");
-    if (Array.isArray(l)) store.set("vendors", this.list = l);
-    return this.list;
-  }
-};
-function pickVendor() {
+function pickVendor(first) {
   return new Promise((done) => {
-    let out = null, cat = "", ready = false, err = "";
-    const near = HERE && areaOf(HERE) ? HERE : null, field = el("input", { type: "search", placeholder: "Search shop name", "aria-label": "Search shops", autocomplete: "off", enterKeyHint: "search", oninput: () => draw() }), chips = el("div", { class: "chipsrow", role: "group", "aria-label": "What they sell" }), list = el("div", { class: "found", "aria-live": "polite" });
+    let out = null, cat = "", town = "", ready = false, err = "";
+    const near = HERE && areaOf(HERE) ? HERE : null, field = el("input", { type: "search", placeholder: "Search shop or what they sell", "aria-label": "Search shops", autocomplete: "off", enterKeyHint: "search", oninput: () => draw() }), towns = el("div", { class: "seg", role: "group", "aria-label": "Town" }), chips = el("div", { class: "chipsrow", role: "group", "aria-label": "What they sell" }), list = el("div", { class: "found", "aria-live": "polite" });
+    let d = null;
     const open = (v) => {
       const b = openDialog(v.name, el("div", { class: "db stack" }, shopPic(v.photo, "Photo of " + v.name, "wide"), shopHead(v), v.hint && el("p", {}, v.hint), el("p", { class: "msg" }, "Order from the shop and pay them first. The rider only collects it."), el("a", { class: "btn", href: "tel:+" + v.phone }, ic("phone"), "Call " + local0(v.phone))), el("div", { class: "foot" }, el("button", { class: "primary big1", type: "button", onclick: () => {
         out = v;
         b.close();
-        d.close();
+        d && d.close();
       } }, "Pick up from here")), "tall");
+      if (first) b.addEventListener("close", () => done(out));
     };
     const draw = () => {
-      const all = vendors.list, q = field.value.trim().toLowerCase(), cats = [...new Set(all.map((v) => v.cat))].sort((a, b) => {
+      const every = vendors.list, T = [...new Set(every.map((v) => (areaOf(v) || {}).name).filter(Boolean))].sort(), all = every.filter((v) => !town || (areaOf(v) || {}).name === town), q = field.value.trim(), cats = [...new Set(all.map((v) => v.cat))].sort((a, b) => {
         const i = (c) => (SELLS.findIndex((x) => x[0] === c) + 99) % 99;
         return i(a) - i(b) || a.localeCompare(b);
       });
+      towns.hidden = T.length < 2;
+      towns.style.gridTemplateColumns = "repeat(" + (T.length + 1) + ",minmax(0,1fr))";
+      towns.replaceChildren(...["", ...T].map((x) => el("button", { type: "button", "aria-pressed": String(town === x), onclick: () => {
+        town = x;
+        draw();
+      } }, x || "All towns")));
       if (!cats.includes(cat)) cat = "";
       chips.hidden = cats.length < 2;
       chips.replaceChildren(...["", ...cats].map((c) => el("button", { type: "button", "aria-pressed": String(cat === c), onclick: () => {
         cat = c;
         draw();
       } }, c && ic(sellIcon(c)), c || "All")));
-      const words = q.split(/\s+/).filter(Boolean), away = (v) => near ? metres(near, v) : 0, l = all.filter((v) => (!cat || v.cat === cat) && words.every((w) => (v.name + " " + v.cat + " " + v.place).toLowerCase().includes(w))).sort((a, b) => away(a) - away(b));
-      list.replaceChildren(...l.length ? l.map((v) => el("button", { class: "hit vend", type: "button", onclick: () => open(v) }, shopPic(v.logo, "", "", sellIcon(v.cat)), el("span", { class: "grow" }, el("b", { class: "cut" }, v.name), el("span", { class: "hint cut" }, [v.cat, v.place, near && fmtD(away(v)) + " away"].filter(Boolean).join(", "))), ic("chevron-right"))) : [!ready ? el("p", { class: "row hint" }, el("span", { class: "spin" }), "Finding shops…") : err ? el("p", { class: "msg bad" }, err) : el("p", { class: "hint none" }, all.length ? "No shop matches that. Try another name, or close this and choose the place on the map." : "No shops yet. Choose the place on the map.")]);
+      const away = (v) => near ? metres(near, v) : 0, pool = all.filter((v) => !cat || v.cat === cat), l = q ? findShops(q, near, pool) : pool.slice().sort((a, b) => away(a) - away(b));
+      list.replaceChildren(...l.length ? l.map((v) => el("button", { class: "hit vend", type: "button", onclick: () => open(v) }, shopPic(v.logo, "", "", sellIcon(v.cat)), el("span", { class: "grow" }, el("b", { class: "cut" }, v.name), el("span", { class: "hint cut" }, [near && fmtD(away(v)) + " away", v.cat, v.place].filter(Boolean).join(", "))), ic("chevron-right"))) : [!ready ? el("p", { class: "row hint" }, el("span", { class: "spin" }), "Finding shops…") : err ? el("p", { class: "msg bad" }, err) : el("p", { class: "hint none" }, every.length ? "No shop matches that. Try another name, or close this and choose the place on the map." : "No shops have been added yet. Close this and choose the pickup place instead.")]);
     };
-    const d = openDialog("Pick up from a vendor", el("div", { class: "db stack" }, field, chips, list), "", "tall");
+    if (first) return open(first);
+    d = openDialog("Pick up from a vendor", el("div", { class: "db stack" }, field, towns, chips, list), "", "tall");
     d.addEventListener("close", () => done(out));
     draw();
     vendors.load().catch((e) => {
@@ -114,9 +114,12 @@ async function home() {
     pin();
   }
   const choose = async (k, shop) => {
-    const v = shop && await pickVendor(), p = shop ? v && { lat: v.lat, lng: v.lng, place: v.name + ", " + v.place, vendor: v.id, shop: v.name, tel: v.phone } : await pickPlace(k, k === "from" ? D.to : D.from);
+    const ask = async (one) => {
+      const v = await pickVendor(one);
+      return v && { lat: v.lat, lng: v.lng, place: v.name + ", " + v.place, vendor: v.id, shop: v.name, tel: v.phone, cat: v.cat };
+    }, p = shop ? await ask() : await pickPlace(k, k === "from" ? D.to : D.from, k === "from" && !ride() && ask);
     if (!p) return;
-    if (shop && !D.item && ["Food", "Clothes"].includes(v.cat)) D.item = v.cat;
+    if (p.vendor && !D.item && ["Food", "Clothes"].includes(p.cat)) D.item = p.cat;
     if (D[k === "from" ? "to" : "from"] && metres(p, D[k === "from" ? "to" : "from"]) < 50) return toast("Pickup and drop-off are the same place.", { kind: "bad" });
     D[k] = p;
     D.ref = "";
@@ -294,7 +297,7 @@ async function home() {
       } }, t))),
       open.length > 0 && el("div", {}, open.map(card)),
       ab(),
-      !ride() && vendors.list.length > 0 && el("button", { class: "hit", type: "button", onclick: () => choose("from", true) }, el("span", { class: "hi" }, ic("store")), el("span", { class: "grow" }, el("b", { class: "cut" }, D.from && D.from.vendor ? "Choose another vendor" : "Pick up from a vendor"), el("span", { class: "hint cut" }, [...new Set(vendors.list.map((v) => v.cat))].slice(0, 3).join(", "))), ic("chevron-right")),
+      !ride() && el("button", { class: "hit", type: "button", onclick: () => choose("from", true) }, el("span", { class: "hi" }, ic("store")), el("span", { class: "grow" }, el("b", { class: "cut" }, D.from && D.from.vendor ? "Choose another vendor" : "Pick up from a vendor"), el("span", { class: "hint cut" }, [...new Set(vendors.list.map((v) => v.cat))].slice(0, 3).join(", ") || "Food, clothes and other shops")), ic("chevron-right")),
       nearLine(),
       rec.length > 0 && el("div", { class: "recent" }, el("h2", {}, "Recent places"), rec.map((x) => el("button", { class: "hit", type: "button", onclick: () => quick(x) }, el("span", { class: "hi" }, ic("clock")), el("span", { class: "grow" }, el("b", { class: "cut" }, x.place), el("span", { class: "hint cut" }, (areaOf(x) || {}).name)))))
     ), nav());

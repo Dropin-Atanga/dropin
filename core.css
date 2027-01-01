@@ -798,3 +798,4 @@ html{--bar:#ffc800}html.light{--bar:#b87f00}
 .tile.bare{padding:0;background:none}
 .item.slim{grid-template-columns:minmax(0,1fr)}
 .item.slim .grow{min-width:0}
+.shopbtn .hi{color:var(--bar)}

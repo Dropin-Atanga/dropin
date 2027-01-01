@@ -2682,7 +2682,7 @@
 });
 "use strict";
 const NAME = "Dropin";
-const PLACES_V = "40";
+const PLACES_V = "51";
 const CONFIG = {
   googleKey: "",
   // Google Maps key. Restrict it to your website in Google Cloud.
@@ -2959,7 +2959,16 @@ const placeList = (n) => lists[n] = lists[n] || getJSON(appUrl("places/" + n + "
 }).catch(() => {
   lists[n] = null;
 });
-const allPlaces = () => names.length ? names : saved ? saved.places : [];
+/* places the office pinned, kept on the phone too */
+let pinned = [];
+const setPins = (l) => pinned = (Array.isArray(l) ? l : []).map((x) => [x.name, x.lat, x.lng, x.kind === "Area" ? 1 : 0, x.kind, (areaOf(x) || {}).name || "", x.alt || ""]);
+const pinsReady = (again) => lists.pins = !again && lists.pins || rpc("dl_places").then((l) => {
+  store.set("pins", l);
+  setPins(l);
+}).catch(() => {
+  lists.pins = null;
+});
+const allPlaces = () => pinned.concat(names.length ? names : saved ? saved.places : []);
 const placesReady = () => placeList("winneba"), inAccra = (p) => !!p && (areaOf(p) || {}).name === "Accra";
 const words = (t) => plain(t.replace(/[-\/,.&()]/g, " ")).split(/\s+/).filter(Boolean);
 const SAME = { jxn: "junction", junc: "junction", st: "street", rd: "road", ave: "avenue", sch: "school", uni: "university", hosp: "hospital", supermarkt: "supermarket", sec: "senior", shs: "senior", snr: "senior" };
@@ -2985,7 +2994,7 @@ function typo(q, w) {
 function look(p) {
   if (!p._) {
     const w = words(p[0]);
-    p._ = { w, all: w.join(" "), alt: words(p[6] || ""), near: words(p[5] || ""), kind: words(p[4] || ""), ini: w.filter((x) => !/^(of|and|the|for)$/.test(x)).map((x) => x[0]).join("") };
+    p._ = { w, all: w.join(" "), alt: words(p[6] || "").concat(w.length > 1 && w.length < 5 ? w.join("") : []), near: words(p[5] || ""), kind: words(p[4] || ""), ini: w.filter((x) => !/^(of|and|the|for)$/.test(x)).map((x) => x[0]).join("") };
     Object.defineProperty(p, "_", { enumerable: false });
   }
   return p._;
@@ -4913,7 +4922,7 @@ const voice = (() => {
   phoneVoice.subs.add(tell);
   function load() {
     if (!ctx || loading) return loading;
-    loading = fetch(appUrl("voice.json?v=50")).then((r) => {
+    loading = fetch(appUrl("voice.json?v=51")).then((r) => {
       if (!r.ok) throw 0;
       return r.json();
     }).then(async (j) => {
@@ -5097,6 +5106,7 @@ function shell(snap = 0.55) {
   return { root, host, over, panel, set, pad: () => wide() ? { l: 470, t: 40, r: 40, b: 40 } : { l: 36, r: 36, t: 96, b: root.classList.contains("peek") ? 250 : Math.round(Math.min(s, 0.62) * innerHeight) + 30 } };
 }
 const money = (n) => "GH₵" + (Math.round(n * 100) % 100 ? (+n).toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : Math.round(n).toLocaleString("en-GB"));
+setTimeout(() => setPins(store.get("pins", [])));
 let RULES = store.get("rules", null) || { fee: 10, areas: [{ name: "Winneba", lat: 5.355, lng: -0.628, km: 6 }, { name: "Swedru", lat: 5.534, lng: -0.7, km: 6 }] };
 rpc("dl_rules").then((r) => {
   if (r && r.areas) {
@@ -5255,7 +5265,30 @@ function period(load, show, span = "week") {
   root.again = () => go(true);
   return root;
 }
-/* vendors: shops the office added */
+/* vendors: shops the office added. The last list is kept, so it also opens with a weak signal */
+const vendors = {
+  list: store.get("vendors", []),
+  async load() {
+    const l = await rpc("dl_vendors");
+    if (Array.isArray(l)) store.set("vendors", this.list = l);
+    return this.list;
+  }
+};
+/* what people type when they mean a kind of shop */
+const MEANS = { Food: "food eat chop bar restaurant joint rice waakye jollof fufu banku kenkey pizza chicken snacks drinks bakery bread", Groceries: "grocery supermarket mart provisions market cold store water", Clothes: "cloth dress boutique fashion shirt wear tailor seamstress shoes", Pharmacy: "drug drugs medicine chemist pharmacy", "Phones and electronics": "phone laptop computer charger gadget repair accessories electronics", Beauty: "salon hair makeup cosmetics barber nails wig perfume", Hardware: "cement building paint tools plumbing electrical nails", "Books and stationery": "book printing photocopy pen school stationery", Gifts: "gift flowers cake frames" };
+function findShops(q, near, l = vendors.list, only) {
+  const t = words(q), out = [];
+  for (const v of l) {
+    const own = words(v.name), more = words([v.cat, MEANS[v.cat], ...only ? [] : [v.place, v.hint, (areaOf(v) || {}).name]].filter(Boolean).join(" "));
+    let s = 0;
+    for (const x of t) {
+      const b = own.some((w) => w.startsWith(x)) ? 0 : x.length > 2 && own.some((w) => w.includes(x)) ? 1 : x.length > 1 && more.some((w) => w.startsWith(x)) ? 2 : x.length > 3 && own.some((w) => w.length > 2 && typo(x, w)) ? 3 : x.length > 4 && more.some((w) => w.length > 3 && typo(x, w)) ? 4 : 99;
+      s += b;
+    }
+    if (s < 99) out.push({ v, s: s + (near ? Math.min(4, metres(near, v) / 3e3) : 0) });
+  }
+  return out.sort((a, b) => a.s - b.s).map((x) => x.v);
+}
 const SELLS = [["Food", "utensils"], ["Groceries", "shopping-basket"], ["Clothes", "shirt"], ["Pharmacy", "pill"], ["Phones and electronics", "smartphone"], ["Beauty", "sparkles"], ["Hardware", "hammer"], ["Books and stationery", "book-open"], ["Gifts", "gift"]];
 const sellIcon = (c) => (SELLS.find((x) => x[0] === c) || [0, "store"])[1];
 const shopPic = (p, alt, cls, icon = "store") => {
@@ -5693,12 +5726,12 @@ async function placeName(p) {
   return "Pin in " + ((areaOf(p) || {}).name || "the area");
 }
 const recents = () => store.get("recent", []).filter(areaOf);
-function pickPlace(kind, other) {
+function pickPlace(kind, other, pack) {
   return new Promise((done) => {
     let out = null, timer;
-    const A = kind === "from", X = kind === "stop", V = kind === "shop", field = el("input", { placeholder: V ? "Search the shop or a place near it" : X ? "Search the stop" : A ? "Search pickup place" : "Search drop-off place", "aria-label": V ? "Place of the shop" : X ? "Extra stop" : A ? "Pickup place" : "Drop-off place", autocomplete: "off", enterKeyHint: "search" }), list = el("div", { class: "found" }), note2 = el("div", { "aria-live": "polite" });
+    const A = kind === "from", X = kind === "stop", V = kind === "shop" || kind === "place", N = kind === "place" ? "place" : "shop", field = el("input", { placeholder: V ? "Search a place near it" : X ? "Search the stop" : A ? "Search pickup place" : "Search drop-off place", "aria-label": V ? "Place of the " + N : X ? "Extra stop" : A ? "Pickup place" : "Drop-off place", autocomplete: "off", enterKeyHint: "search" }), list = el("div", { class: "found" }), note2 = el("div", { "aria-live": "polite" });
     const settle = async (p, label, why) => {
-      const q = await pickOnMap(V ? "Put the pin on the shop's door" : X ? "Confirm the stop" : A ? "Confirm the pickup spot" : "Confirm the drop-off spot", p, why, V ? "This is the spot" : X ? "Confirm stop" : A ? "Confirm pickup" : "Confirm drop-off");
+      const q = await pickOnMap(V ? N === "shop" ? "Put the pin on the shop's door" : "Put the pin in the right spot" : X ? "Confirm the stop" : A ? "Confirm the pickup spot" : "Confirm the drop-off spot", p, why, V ? "This is the spot" : X ? "Confirm stop" : A ? "Confirm pickup" : "Confirm drop-off");
       if (!q) return;
       note2.replaceChildren(el("p", { class: "row hint" }, el("span", { class: "spin" }), "One moment…"));
       const n = label && metres(p, q) < 120 ? label : await placeName(q);
@@ -5707,8 +5740,23 @@ function pickPlace(kind, other) {
       d.close();
     };
     const row = (icon, a, b, on) => el("button", { class: "hit", type: "button", onclick: on }, el("span", { class: "hi" }, ic(icon)), el("span", { class: "grow" }, el("b", { class: "cut" }, a), b && el("span", { class: "hint cut" }, b)));
+    const shopRow = (v) => el("button", { class: "hit vend", type: "button", onclick: async () => {
+      field.blur();
+      if (!pack) return settle({ lat: v.lat, lng: v.lng }, v.name + ", " + v.place, "This is where the office put " + v.name + ".");
+      const x = await pack(v);
+      if (!x) return;
+      out = x;
+      d.close();
+    } }, shopPic(v.logo, "", "", sellIcon(v.cat)), el("span", { class: "grow" }, el("b", { class: "cut" }, v.name), el("span", { class: "hint cut" }, [v.cat, v.place].join(", "))));
+    const shopsFor = (q) => V ? [] : findShops(q, from_(), vendors.list, true).slice(0, 4).map(shopRow);
     const base = () => list.replaceChildren(
-      row("locate-fixed", V ? "I am at the shop now" : "My current location", V ? "Most exact" : "Best if you are there now", async (e) => {
+      ...pack ? [el("button", { class: "hit shopbtn", type: "button", onclick: async () => {
+        const x = await pack();
+        if (!x) return;
+        out = x;
+        d.close();
+      } }, el("span", { class: "hi" }, ic("store")), el("span", { class: "grow" }, el("b", { class: "cut" }, "Pick up from a vendor"), el("span", { class: "hint cut" }, "Food, clothes and more, by town")), ic("chevron-right"))] : [],
+      row("locate-fixed", V ? "I am at the " + N + " now" : "My current location", V ? "Most exact" : "Best if you are there now", async (e) => {
         const b = e.currentTarget;
         b.disabled = true;
         note2.replaceChildren(el("p", { class: "row hint" }, el("span", { class: "spin" }), "Finding you…"));
@@ -5751,19 +5799,19 @@ function pickPlace(kind, other) {
         if (r.point || r.shortCode || /^https?:/i.test(v)) return online();
       }
       if (G()) {
-        list.replaceChildren(...hits(suggest(v, from_(), 4)), onMap());
+        list.replaceChildren(...shopsFor(v), ...hits(suggest(v, from_(), 4)), onMap());
         await new Promise((r) => setTimeout(r, 250));
         if (me !== asked) return;
         try {
           const l = await searchPlace(v);
-          if (me === asked) list.replaceChildren(...hits(l), onMap());
+          if (me === asked) list.replaceChildren(...shopsFor(v), ...hits(l), onMap());
         } catch (e) {
         }
         return;
       }
       const put = () => {
-        const l = suggest(v, from_());
-        list.replaceChildren(...hits(l), ...l.length ? [] : [el("p", { class: "hint none" }, "“" + v + "” is not on the map yet. Try a place close to it, or choose the exact spot on the map.")], ...l.length > 4 ? [] : [onMap()], ...l.length > 2 || v.length < 4 ? [] : [row("search", "Search online", "", online)]);
+        const s = shopsFor(v), l = suggest(v, from_());
+        list.replaceChildren(...s, ...hits(l), ...l.length || s.length ? [] : [el("p", { class: "hint none" }, "“" + v + "” is not in our list yet. Try a place close to it, or choose the exact spot on the map.")], ...l.length > 4 ? [] : [onMap()], ...l.length > 2 || v.length < 4 ? [] : [row("search", "Search online", "", online)]);
         return l.length;
       };
       const wait = [];
@@ -5772,6 +5820,7 @@ function pickPlace(kind, other) {
       const n = names.length ? put() : 0;
       if (!names.length) list.replaceChildren(el("p", { class: "row hint" }, el("span", { class: "spin" }), "Finding places…"));
       const had = names.length;
+      wait.push(pinsReady());
       await Promise.all(wait);
       if (me !== asked) return;
       let k = names.length !== had || !n ? put() : n;
@@ -5799,7 +5848,7 @@ function pickPlace(kind, other) {
         }
         const l = await searchPlace(v);
         note2.replaceChildren(l.length ? "" : el("p", { class: "msg" }, "No match in " + areaNames() + ". Many places are not on the map, so choose the spot on the map instead."));
-        list.replaceChildren(...hits(l), row("map-pin", "Choose on the map", "", () => settle(other || (HERE && areaOf(HERE) ? HERE : GH))));
+        list.replaceChildren(...shopsFor(v), ...hits(l), row("map-pin", "Choose on the map", "", () => settle(other || (HERE && areaOf(HERE) ? HERE : GH))));
       } catch (e) {
         note2.replaceChildren(el("p", { class: "msg" }, e.message));
       }
@@ -5808,13 +5857,14 @@ function pickPlace(kind, other) {
       clearTimeout(timer);
       timer = setTimeout(show, 70);
     };
-    const d = openDialog(V ? "Where is the shop?" : X ? "Where do you want to stop?" : A ? "Where from?" : "Where to?", el("form", { class: "db stack", onsubmit: (e) => {
+    const d = openDialog(V ? "Where is the " + N + "?" : X ? "Where do you want to stop?" : A ? "Where from?" : "Where to?", el("form", { class: "db stack", onsubmit: (e) => {
       e.preventDefault();
       clearTimeout(timer);
-      list.querySelector(".hit") && !/^https?:|\d\.\d/.test(field.value) && suggest(field.value, from_()).length ? field.blur() : online();
+      list.querySelector(".hit") && !/^https?:|\d\.\d/.test(field.value) && (shopsFor(field.value).length || suggest(field.value, from_()).length) ? field.blur() : online();
     } }, field, note2, list), "", "tall");
     base();
     placesReady();
+    pinsReady();
     if (inAccra(from_())) placeList("accra");
     d.addEventListener("close", () => done(out));
     setTimeout(() => field.focus(), 200);
