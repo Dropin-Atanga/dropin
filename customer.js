@@ -1,5 +1,50 @@
 "use strict";
-const FRESH = { kind: "package", people: "1", ref: "", from: null, to: null, vehicle: "bike", step: 1, name: "", phone: "", item: "", landmark: "", from_note: "", cash: "", pay_by: "sender", pay_how: "cash", my_phone: "" };
+const FRESH = { kind: "package", people: "1", ref: "", from: null, to: null, vehicle: "bike", step: 1, name: "", phone: "", item: "", landmark: "", from_note: "", cash: "", pay_by: "sender", pay_how: "cash", my_phone: "", other: false };
+/* shops the office added. The last list is kept, so it also opens with a weak signal */
+const vendors = {
+  list: store.get("vendors", []),
+  async load() {
+    const l = await rpc("dl_vendors");
+    if (Array.isArray(l)) store.set("vendors", this.list = l);
+    return this.list;
+  }
+};
+function pickVendor() {
+  return new Promise((done) => {
+    let out = null, cat = "", ready = false, err = "";
+    const near = HERE && areaOf(HERE) ? HERE : null, field = el("input", { type: "search", placeholder: "Search shop name", "aria-label": "Search shops", autocomplete: "off", enterKeyHint: "search", oninput: () => draw() }), chips = el("div", { class: "chipsrow", role: "group", "aria-label": "What they sell" }), list = el("div", { class: "found", "aria-live": "polite" });
+    const open = (v) => {
+      const b = openDialog(v.name, el("div", { class: "db stack" }, shopPic(v.photo, "Photo of " + v.name, "wide"), shopHead(v), v.hint && el("p", {}, v.hint), el("p", { class: "msg" }, "Order from the shop and pay them first. The rider only collects it."), el("a", { class: "btn", href: "tel:+" + v.phone }, ic("phone"), "Call " + local0(v.phone))), el("div", { class: "foot" }, el("button", { class: "primary big1", type: "button", onclick: () => {
+        out = v;
+        b.close();
+        d.close();
+      } }, "Pick up from here")), "tall");
+    };
+    const draw = () => {
+      const all = vendors.list, q = field.value.trim().toLowerCase(), cats = [...new Set(all.map((v) => v.cat))].sort((a, b) => {
+        const i = (c) => (SELLS.findIndex((x) => x[0] === c) + 99) % 99;
+        return i(a) - i(b) || a.localeCompare(b);
+      });
+      if (!cats.includes(cat)) cat = "";
+      chips.hidden = cats.length < 2;
+      chips.replaceChildren(...["", ...cats].map((c) => el("button", { type: "button", "aria-pressed": String(cat === c), onclick: () => {
+        cat = c;
+        draw();
+      } }, c && ic(sellIcon(c)), c || "All")));
+      const words = q.split(/\s+/).filter(Boolean), away = (v) => near ? metres(near, v) : 0, l = all.filter((v) => (!cat || v.cat === cat) && words.every((w) => (v.name + " " + v.cat + " " + v.place).toLowerCase().includes(w))).sort((a, b) => away(a) - away(b));
+      list.replaceChildren(...l.length ? l.map((v) => el("button", { class: "hit vend", type: "button", onclick: () => open(v) }, shopPic(v.logo, "", "", sellIcon(v.cat)), el("span", { class: "grow" }, el("b", { class: "cut" }, v.name), el("span", { class: "hint cut" }, [v.cat, v.place, near && fmtD(away(v)) + " away"].filter(Boolean).join(", "))), ic("chevron-right"))) : [!ready ? el("p", { class: "row hint" }, el("span", { class: "spin" }), "Finding shops…") : err ? el("p", { class: "msg bad" }, err) : el("p", { class: "hint none" }, all.length ? "No shop matches that. Try another name, or close this and choose the place on the map." : "No shops yet. Choose the place on the map.")]);
+    };
+    const d = openDialog("Pick up from a vendor", el("div", { class: "db stack" }, field, chips, list), "", "tall");
+    d.addEventListener("close", () => done(out));
+    draw();
+    vendors.load().catch((e) => {
+      err = e.message;
+    }).then(() => {
+      ready = true;
+      draw();
+    });
+  });
+}
 async function home() {
   const D = Object.assign({}, FRESH, store.get("draft", {})), keep = () => store.set("draft", D);
   let quote = null, orders = null, map = null, asking = 0, drawn = null, live = true, free = null;
@@ -68,9 +113,10 @@ async function home() {
     draw();
     pin();
   }
-  const choose = async (k) => {
-    const p = await pickPlace(k, k === "from" ? D.to : D.from);
+  const choose = async (k, shop) => {
+    const v = shop && await pickVendor(), p = shop ? v && { lat: v.lat, lng: v.lng, place: v.name + ", " + v.place, vendor: v.id, shop: v.name, tel: v.phone } : await pickPlace(k, k === "from" ? D.to : D.from);
     if (!p) return;
+    if (shop && !D.item && ["Food", "Clothes"].includes(v.cat)) D.item = v.cat;
     if (D[k === "from" ? "to" : "from"] && metres(p, D[k === "from" ? "to" : "from"]) < 50) return toast("Pickup and drop-off are the same place.", { kind: "bad" });
     D[k] = p;
     D.ref = "";
@@ -248,6 +294,7 @@ async function home() {
       } }, t))),
       open.length > 0 && el("div", {}, open.map(card)),
       ab(),
+      !ride() && vendors.list.length > 0 && el("button", { class: "hit", type: "button", onclick: () => choose("from", true) }, el("span", { class: "hi" }, ic("store")), el("span", { class: "grow" }, el("b", { class: "cut" }, D.from && D.from.vendor ? "Choose another vendor" : "Pick up from a vendor"), el("span", { class: "hint cut" }, [...new Set(vendors.list.map((v) => v.cat))].slice(0, 3).join(", "))), ic("chevron-right")),
       nearLine(),
       rec.length > 0 && el("div", { class: "recent" }, el("h2", {}, "Recent places"), rec.map((x) => el("button", { class: "hit", type: "button", onclick: () => quick(x) }, el("span", { class: "hi" }, ic("clock")), el("span", { class: "grow" }, el("b", { class: "cut" }, x.place), el("span", { class: "hint cut" }, (areaOf(x) || {}).name)))))
     ), nav());
@@ -315,7 +362,7 @@ async function home() {
     ), el("div", { class: "foot" }, go2));
   }
   function details() {
-    const q = quote && !quote.error && quote[D.vehicle], msg = el("div", { "aria-live": "polite" }), fee = q ? q.fee : 0;
+    const q = quote && !quote.error && quote[D.vehicle], msg = el("div", { "aria-live": "polite" }), fee = q ? q.fee : 0, shop = D.from.vendor ? D.from : null, self = shop && !D.other;
     const f = (k, label, p = {}, tag = "input", hint) => {
       var _a;
       return el("label", {}, label, el(tag, { value: (_a = D[k]) != null ? _a : "", ...p, oninput: (e) => {
@@ -332,7 +379,7 @@ async function home() {
     const sums = () => {
       const c = +D.cash || 0, n = D.name || "the recipient";
       const h = byHow(D.pay_how);
-      sum.textContent = D.pay_by === "sender" ? "You pay the rider " + money(fee) + " " + h + " at pickup." + (c ? " The rider collects " + money(c) + " from " + n + "." : "") : n.charAt(0).toUpperCase() + n.slice(1) + " pays the rider " + money(fee + c) + " " + h + " at the door.";
+      sum.textContent = shop ? (self ? "You pay" : n.charAt(0).toUpperCase() + n.slice(1) + " pays") + " the rider " + money(fee) + " " + h + " at the door. Waiting time at the shop is added if it takes long." : D.pay_by === "sender" ? "You pay the rider " + money(fee) + " " + h + " at pickup." + (c ? " The rider collects " + money(c) + " from " + n + "." : "") : n.charAt(0).toUpperCase() + n.slice(1) + " pays the rider " + money(fee + c) + " " + h + " at the door.";
     };
     const kinds = ["Food", "Documents", "Clothes", "Electronics", "Other"], item = el("input", { value: D.item, placeholder: "What is inside?", "aria-label": "What is inside", oninput: (e) => {
       D.item = e.target.value;
@@ -341,8 +388,8 @@ async function home() {
     const go2 = el("button", { class: "primary big1", type: "button", disabled: !q }, q ? "Request rider, " + money(fee) : el("span", { class: "spin" }));
     go2.onclick = async () => {
       const bad = (t) => msg.replaceChildren(el("p", { class: "msg" }, t));
-      if (!D.name.trim()) return bad("Add the recipient's name.");
-      if (phoneIntl(D.phone).length < 11) return bad("Check the recipient's phone number.");
+      if (!self && !D.name.trim()) return bad("Add the recipient's name.");
+      if (!self && phoneIntl(D.phone).length < 11) return bad("Check the recipient's phone number.");
       if (!D.item.trim()) return bad("Say what is inside, so the rider knows how to carry it.");
       if (phoneIntl(D.my_phone).length < 11) return bad("Check your phone number.");
       go2.disabled = true;
@@ -359,7 +406,7 @@ async function home() {
         keep();
       }
       try {
-        const r = await rpc("dl_order", { p: { ref: D.ref, from: D.from, to: D.to, km: q.km, vehicle: D.vehicle, name: D.name.trim(), phone: phoneIntl(D.phone), my_phone: phoneIntl(D.my_phone), item: D.item.trim(), landmark: D.landmark.trim(), from_note: D.from_note.trim(), cash: D.cash === "" ? null : D.cash, pay_by: D.pay_by, pay_how: D.pay_how } }, true);
+        const r = await rpc("dl_order", { p: { ref: D.ref, from: D.from, to: D.to, km: q.km, vehicle: D.vehicle, vendor: shop ? shop.vendor : null, name: self ? me.name || "" : D.name.trim(), phone: phoneIntl(self ? D.my_phone : D.phone), my_phone: phoneIntl(D.my_phone), item: D.item.trim(), landmark: D.landmark.trim(), from_note: D.from_note.trim(), cash: D.cash === "" ? null : D.cash, pay_by: D.pay_by, pay_how: D.pay_how } }, true);
         live = false;
         store.set("draft", { my_phone: D.my_phone, kind: "package" });
         history.pushState(null, "", pageUrl() + "#t=" + r.token);
@@ -376,9 +423,16 @@ async function home() {
       { class: "body stack", style: "align-content:start" },
       el("h1", {}, "Package details"),
       el("p", { class: "trip" }, art(D.vehicle, "sm"), el("span", { class: "cut grow" }, D.from.place + " to " + D.to.place), seeBtn()),
+      shop && el("div", { class: "msg stack", style: "gap:10px" }, el("span", {}, "Order from " + shop.shop + " and pay them first. The rider only collects it."), el("a", { class: "btn", href: "tel:+" + shop.tel }, ic("phone"), "Call " + shop.shop)),
+      shop && f("from_note", "What should the rider say at the shop?", { placeholder: "Order for Ama, 2 packs of waakye" }),
       el("h2", {}, "Who receives it?"),
-      el("div", { class: "two" }, f("name", "Name", { autocomplete: "off" }), f("phone", "Phone", { type: "tel", autocomplete: "off" })),
-      f("landmark", "What will the rider see there?", { placeholder: "Blue gate, opposite the pharmacy" }),
+      shop && el("div", { class: "seg", role: "group", "aria-label": "Who receives it" }, [[false, "I do"], [true, "Someone else"]].map(([v, x]) => el("button", { type: "button", "aria-pressed": String(!!D.other === v), onclick: () => {
+        D.other = v;
+        keep();
+        draw();
+      } }, x))),
+      !self && el("div", { class: "two" }, f("name", "Name", { autocomplete: "off" }), f("phone", "Phone", { type: "tel", autocomplete: "off" })),
+      f("landmark", self ? "What will the rider see at your place?" : "What will the rider see there?", { placeholder: "Blue gate, opposite the pharmacy" }),
       el("h2", {}, "What is it?"),
       el("div", { class: "chipsrow" }, kinds.map((k) => el("button", { type: "button", "aria-pressed": String(D.item === k), onclick: () => {
         D.item = k === "Other" ? "" : k;
@@ -387,17 +441,17 @@ async function home() {
         if (k === "Other") sh.panel.querySelector("[aria-label='What is inside']").focus();
       } }, k))),
       item,
-      el("h2", {}, "Who pays for delivery?"),
-      pay,
-      el("h2", {}, D.pay_by === "sender" ? "How will you pay?" : "How will they pay?"),
+      !shop && el("h2", {}, "Who pays for delivery?"),
+      !shop && pay,
+      el("h2", {}, self || D.pay_by === "sender" ? "How will you pay?" : "How will they pay?"),
       howSeg(D.pay_how, "Cash or MoMo", (v) => {
         D.pay_how = v;
         keep();
         draw();
       }),
       sum,
-      el("details", { open: !!D.cash || !!D.from_note }, el("summary", {}, "More options"), el("div", { class: "stack", style: "padding-top:8px" }, f("cash", "Collect money for the item (GH₵)", { type: "number", min: "0", step: "0.01", inputMode: "decimal" }, "input", "Leave empty if it is already paid for."), f("from_note", "Note for pickup", { placeholder: "Ask for Kojo at the front desk" }))),
-      f("my_phone", "Your phone", { type: "tel", autocomplete: "tel" }, "input", "The rider calls this at pickup."),
+      !shop && el("details", { open: !!D.cash || !!D.from_note }, el("summary", {}, "More options"), el("div", { class: "stack", style: "padding-top:8px" }, f("cash", "Collect money for the item (GH₵)", { type: "number", min: "0", step: "0.01", inputMode: "decimal" }, "input", "Leave empty if it is already paid for."), f("from_note", "Note for pickup", { placeholder: "Ask for Kojo at the front desk" }))),
+      f("my_phone", "Your phone", { type: "tel", autocomplete: "tel" }, "input", self ? "The rider calls this at your door." : shop ? "The rider calls this about the order." : "The rider calls this at pickup."),
       msg
     ), el("div", { class: "foot" }, go2));
   }
@@ -435,6 +489,9 @@ async function home() {
   };
   if (D.from && D.to) sh.set(D.step === 2 ? 0.93 : 0.66);
   draw();
+  const had_ = JSON.stringify(vendors.list);
+  vendors.load().then(() => live && D.step === 1 && JSON.stringify(vendors.list) !== had_ && draw()).catch(() => {
+  });
   const P = poll(async () => {
     if (!live || !sh.root.isConnected) return P.end();
     looks();
@@ -465,7 +522,7 @@ async function track(token) {
   sh.over.append(el("button", { class: "round", type: "button", "aria-label": "Back to home", onclick: () => {
     location.href = pageUrl();
   } }, ic("arrow-left")), meButton(() => map));
-  const who = () => data.rider || "The rider", me = () => data.mine, to = () => data.stop.name || "the recipient", stage = () => {
+  const who = () => data.rider || "The rider", me = () => data.mine, self = () => data.stop.self, giver = () => me() && !self(), shop = () => data.stop.vendor, to = () => data.stop.name || "the recipient", stage = () => {
     const s = data.stop;
     return s.status === "done" ? 4 : s.status === "arrived" ? 3 : s.status === "searching" ? 0 : s.picked ? 2 : 1;
   };
@@ -536,7 +593,7 @@ async function track(token) {
   };
   const ringer = (act, a) => call("dl_call", { token, who: "customer", act, ...a }), dial = () => callMenu(who(), data.rider_phone, () => makeCall({ api: ringer, name: who(), phone: data.rider_phone }));
   function openChat() {
-    const v = chatView({ me: "customer", quick: R() ? ["I am at the pickup", "I am coming out now", "Please call me"] : me() ? ["I am ready at the pickup", "Please call me", "Please handle it with care"] : ["I am coming out now", "Please call me", "Give it to the security", "I am not home yet"], send: async (t) => {
+    const v = chatView({ me: "customer", quick: R() ? ["I am at the pickup", "I am coming out now", "Please call me"] : giver() ? [shop() ? "The order is ready" : "I am ready at the pickup", "Please call me", "Please handle it with care"] : ["I am coming out now", "Please call me", "Give it to the security", "I am not home yet"], send: async (t) => {
       await call("dl_customer_act", { token, act: "say", d: { body: t } });
       await P.now();
     } });
@@ -560,7 +617,7 @@ async function track(token) {
   };
   const due = () => {
     const s = data.stop;
-    return R() ? me() ? { end: "door", amt: toPay(s) } : null : me() ? atPick(s) > 0 ? { end: "pickup", amt: atPick(s) } : null : toPay(s) > 0 ? { end: "door", amt: toPay(s) } : null;
+    return R() ? me() ? { end: "door", amt: toPay(s) } : null : giver() ? atPick(s) > 0 ? { end: "pickup", amt: atPick(s) } : null : toPay(s) > 0 ? { end: "door", amt: toPay(s) } : null;
   };
   const payCard = () => {
     const s = data.stop, u = due();
@@ -613,7 +670,7 @@ async function track(token) {
       m.replaceChildren(el("p", { class: "msg bad" }, e.message));
     }
   }
-  const codeBox = () => el("div", { class: "codebox", style: "width:100%" }, el("span", { style: "text-align:left" }, el("b", {}, me() ? "Delivery code" : "Your code"), el("br"), el("span", { class: "hint" }, me() ? to() + " gives this to the rider when the package arrives." : "Give it only when you have the package.")), el("span", { class: "disp num" }, data.stop.code));
+  const codeBox = () => el("div", { class: "codebox", style: "width:100%" }, el("span", { style: "text-align:left" }, el("b", {}, giver() ? "Delivery code" : "Your code"), el("br"), el("span", { class: "hint" }, giver() ? to() + " gives this to the rider when the package arrives." : "Give it only when you have the package.")), el("span", { class: "disp num" }, data.stop.code));
   const link = () => webUrl() + "#t=" + token, share = () => waLink(data.stop.phone, "Hello " + to() + ", I am sending you a package" + (data.stop.item ? " (" + data.stop.item + ")" : "") + ". Track it here: " + link() + " " + (toPay(data.stop) > 0 ? "Please have " + money(toPay(data.stop)) + " ready, cash or MoMo. " : "") + "Give the rider the code on that page only when you have the package.");
   function moments(fresh) {
     const s = data.stop, p = data.pos, g = stage(), o = prev;
@@ -669,18 +726,18 @@ async function track(token) {
         toast("The rider cancelled" + (s.reason ? ": " + s.reason : "") + ". Finding another one.", { icon: "search", ms: 7e3 });
       }
       if (g > 0 && o.g === 0 && s.status !== "cancelled") {
-        note(who() + " accepted. " + (me() ? "Get the package ready." : "Your package will be collected."), { icon: "navigation" });
+        note(who() + " accepted. " + (me() && !shop() ? "Get the package ready." : "Your package will be collected."), { icon: "navigation" });
         up();
       }
       if (me() && s.at_pickup && !o.ap && g === 1) {
-        note(who() + " is at the pickup point" + (s.pay_by === "sender" ? ". Pay " + money(atPick(s)) : ""), { icon: "map-pin", ms: 9e3 });
+        note(who() + (shop() ? " is at the shop" : " is at the pickup point") + (s.pay_by === "sender" ? ". Pay " + money(atPick(s)) : ""), { icon: "map-pin", ms: 9e3 });
         up();
       }
       if (g === 2 && o.g < 2) note("Package picked up. The photo is below.", { icon: "package" });
       if (g === 3 && o.g < 3) {
         dropPop();
         up();
-        me() ? note(who() + " is at the drop-off", { icon: "map-pin" }) : popup({ buzz: 1, title: who() + " is at your gate", text: toPay(s) > 0 && !paidOf(s, "door") ? "Pay " + money(toPay(s)) + " " + byHow(howOf(s, "door")) + "." : "", body: codeBox(), actions: [{ label: "I am coming out", primary: true, on: () => say("I am coming out now") }, { label: "Close", quiet: true }] });
+        giver() ? note(who() + " is at the drop-off", { icon: "map-pin" }) : popup({ buzz: 1, title: who() + " is at your gate", text: toPay(s) > 0 && !paidOf(s, "door") ? "Pay " + money(toPay(s)) + " " + byHow(howOf(s, "door")) + "." : "", body: codeBox(), actions: [{ label: "I am coming out", primary: true, on: () => say("I am coming out now") }, { label: "Close", quiet: true }] });
       }
       if (g === 4 && o.g < 4) {
         dropPop();
@@ -689,7 +746,7 @@ async function track(token) {
       if (s.dispute === "settled" && o.d === "open") note("The office settled your problem", { icon: "shield-check", act: { label: "Read", on: openChat } });
       if (!talk) for (const x of fresh.filter((x2) => x2.k === "msg" && x2.w !== "customer").slice(-1)) toast(WHO[x.w] + ": " + x.b, { icon: "message-circle", act: { label: "Reply", on: openChat } });
     }
-    if (!me() && g === 2 && s.status === "next" && p && !near && (m < 400 || p.eta && p.eta < 150)) {
+    if (!giver() && g === 2 && s.status === "next" && p && !near && (m < 400 || p.eta && p.eta < 150)) {
       near = true;
       note(who() + " is about " + fmtD(m) + " away", { icon: "navigation" });
     }
@@ -711,8 +768,8 @@ async function track(token) {
     const stale = p && Date.now() - new Date(p.at) > 18e4, eta = go && p && p.eta ? fmtT(Math.max(60, p.eta)) : "";
     const near_ = s.at_pickup && go, nv = s.picked && (s.via || [])[viaAt(s)], rideBig = () => dead ? "Cancelled" : s.status === "failed" ? "Trip stopped" : g === 0 ? s.old ? "No driver yet" : "Finding a driver" : g === 1 ? near_ ? who() + " is here" : eta ? who() + " is " + eta + " away" : who() + " is coming" : g === 2 ? nv && nv.at ? "At your stop" : eta ? "About " + eta + " to " + (nv ? "your stop" : "go") : "On the trip" : g === 3 ? s.end_ask === "ended" ? "Trip ended" : "Arrived at " + D_() : "Trip finished";
     const rideSmall = () => dead ? s.reason ? "Reason: " + s.reason + "." : "This ride was cancelled." : s.status === "failed" ? (s.reason || "No reason given") + "." : g === 0 ? s.old ? "All drivers were busy. Try again or cancel." : "This usually takes a few minutes. " + (alerts.state() === "on" ? "We will notify you." : "Keep this page open.") : g === 1 ? near_ ? "Check the plate, then give the start code." : p ? "Seen " + ago(p.at) + "." : "You will see them on the map soon." : g === 2 ? "To " + (nv && !nv.at ? nv.place + ", then " : "") + D_() + "." : g === 3 ? me() ? "Please pay the driver." : "The trip is ending." : "At " + clock(s.closed) + ".";
-    let big = dead ? "Cancelled" : s.status === "failed" ? "Not delivered" : g === 0 ? s.old ? "No rider yet" : me() ? "Finding a rider" : "Waiting for a rider" : g === 1 ? s.at_pickup && go ? who() + " is at the pickup point" : go ? eta ? who() + " is " + eta + " from pickup" : who() + " is coming to pick up" : who() + " accepted" : g === 2 ? go ? eta ? "About " + eta + " away" : "On the way" : "Package picked up" : g === 3 ? me() ? who() + " is at the drop-off" : who() + " is at your gate" : "Delivered";
-    let small = dead ? s.reason ? "Reason: " + s.reason + "." : "This delivery was cancelled." : s.status === "failed" ? (s.reason || "No reason given") + ". The rider brings it back to the pickup point." : g === 0 ? s.old ? "All riders were busy. Try again or cancel." : "This usually takes a few minutes. " + (alerts.state() === "on" ? "We will notify you." : "Keep this page open.") : g === 1 ? s.at_pickup && go && me() ? "Hand over the package." : go && p ? "Seen " + ago(p.at) + "." : who() + " will head to the pickup soon." : g === 2 ? go && p ? who() + " is " + fmtD(metres(p, s)) + " away in a straight line, seen " + ago(p.at) + "." : "It is with " + who() + "." : g === 3 ? me() ? to() + " gives the code to receive it." : "Please come out with your code." : "At " + clock(s.closed) + (s.code_ok ? ", with the code." : ", without the code. If it did not arrive, report a problem.");
+    let big = dead ? "Cancelled" : s.status === "failed" ? "Not delivered" : g === 0 ? s.old ? "No rider yet" : me() ? "Finding a rider" : "Waiting for a rider" : g === 1 ? s.at_pickup && go ? who() + (shop() ? " is at the shop" : " is at the pickup point") : go ? eta ? who() + " is " + eta + (shop() ? " from the shop" : " from pickup") : who() + " is coming to pick up" : who() + " accepted" : g === 2 ? go ? eta ? "About " + eta + " away" : "On the way" : "Package picked up" : g === 3 ? giver() ? who() + " is at the drop-off" : who() + " is at your gate" : "Delivered";
+    let small = dead ? s.reason ? "Reason: " + s.reason + "." : "This delivery was cancelled." : s.status === "failed" ? (s.reason || "No reason given") + ". The rider brings it back to the pickup point." : g === 0 ? s.old ? "All riders were busy. Try again or cancel." : "This usually takes a few minutes. " + (alerts.state() === "on" ? "We will notify you." : "Keep this page open.") : g === 1 ? s.at_pickup && go && me() ? shop() ? "Collecting your package from " + s.from.place + "." : "Hand over the package." : go && p ? "Seen " + ago(p.at) + "." : who() + " will head to the pickup soon." : g === 2 ? go && p ? who() + " is " + fmtD(metres(p, s)) + " away in a straight line, seen " + ago(p.at) + "." : "It is with " + who() + "." : g === 3 ? giver() ? to() + " gives the code to receive it." : "Please come out with your code." : "At " + clock(s.closed) + (s.code_ok ? ", with the code." : ", without the code. If it did not arrive, report a problem.");
     if (R()) {
       big = rideBig();
       small = rideSmall();
@@ -745,10 +802,10 @@ async function track(token) {
       payCard(),
       !R() && s.code && !dead && (!me() || g > 0) && codeBox(),
       R() && g > 0 && !shut && el("div", { class: "row fill" }, me() && el("button", { type: "button", onclick: shareTrip }, s.share ? "Sharing my trip" : "Share my trip"), el("a", { class: "btn danger", href: "tel:112" }, ic("phone"), "Emergency 112")),
-      !R() && me() && !shut && s.phone && el("a", { class: "btn " + (g === 0 ? "" : "primary"), target: "_blank", href: share() }, ic("message-circle"), "Send tracking to " + to()),
+      !R() && giver() && !shut && s.phone && el("a", { class: "btn " + (g === 0 ? "" : "primary"), target: "_blank", href: share() }, ic("message-circle"), "Send tracking to " + to()),
       data.photos.length > 0 && el("div", { class: "stack", style: "gap:8px" }, el("h3", {}, "Package photos"), el("div", { class: "shots" }, data.photos.map((x) => shot(x)))),
-      el("div", { class: "route" }, el("p", {}, el("i", { class: "dot a" }), el("span", {}, s.from.place || "Pickup")), ...(s.via || []).filter((v) => !v.skip).map((v) => el("p", {}, el("i", { class: "dot v" }), el("span", {}, v.place))), el("p", {}, el("i", { class: "dot b" }), el("span", {}, (s.place || "Drop-off") + (me() && s.name && !R() ? ", " + s.name : "")))),
-      el("div", { class: "bill num" }, s.item && el("div", {}, el("span", {}, R() ? "Ride" : "Package"), el("span", {}, s.item)), it > 0 && el("div", {}, el("span", {}, "Item price"), el("span", {}, money(it))), el("div", {}, el("span", {}, (R() ? "Trip, " : "Delivery, ") + (+s.km).toFixed(1) + " km"), el("span", {}, money(fee - (R() ? +s.wait_fee || 0 : 0)))), +s.wait_fee > 0 && (R() || me()) && el("div", {}, el("span", {}, R() ? "Waiting time" : s.pay_by === "sender" ? "Waiting at pickup" : "Waiting, you pay at pickup"), el("span", {}, money(+s.wait_fee))), !dead && (!R() || me()) && el("div", { class: "sum" }, el("span", {}, R() ? paidOf(s, "door") ? "You paid " + byHow(paidOf(s, "door").how) : "You pay at the end" : me() && s.pay_by === "sender" ? paidOf(s, "pickup") ? "You paid " + byHow(paidOf(s, "pickup").how) : "You pay at pickup" : !me() ? toPay(s) > 0 ? "You pay the rider" : "Nothing to pay" : to() + (paidOf(s, "door") ? " paid " + byHow(paidOf(s, "door").how) : " pays at the door")), el("span", {}, !me() && !toPay(s) ? "" : money(me() && !R() && s.pay_by === "sender" ? atPick(s) : toPay(s))))),
+      el("div", { class: "route" }, el("p", {}, el("i", { class: "dot a" }), el("span", {}, s.from.place || "Pickup")), ...(s.via || []).filter((v) => !v.skip).map((v) => el("p", {}, el("i", { class: "dot v" }), el("span", {}, v.place))), el("p", {}, el("i", { class: "dot b" }), el("span", {}, (s.place || "Drop-off") + (giver() && s.name && !R() ? ", " + s.name : "")))),
+      el("div", { class: "bill num" }, s.item && el("div", {}, el("span", {}, R() ? "Ride" : "Package"), el("span", {}, s.item)), it > 0 && el("div", {}, el("span", {}, "Item price"), el("span", {}, money(it))), el("div", {}, el("span", {}, (R() ? "Trip, " : "Delivery, ") + (+s.km).toFixed(1) + " km"), el("span", {}, money(fee - (R() ? +s.wait_fee || 0 : 0)))), +s.wait_fee > 0 && (R() || me()) && el("div", {}, el("span", {}, R() ? "Waiting time" : shop() ? "Waiting at the shop" : s.pay_by === "sender" ? "Waiting at pickup" : "Waiting, you pay at pickup"), el("span", {}, money(+s.wait_fee))), !dead && (!R() || me()) && el("div", { class: "sum" }, el("span", {}, R() ? paidOf(s, "door") ? "You paid " + byHow(paidOf(s, "door").how) : "You pay at the end" : me() && s.pay_by === "sender" ? paidOf(s, "pickup") ? "You paid " + byHow(paidOf(s, "pickup").how) : "You pay at pickup" : !giver() ? toPay(s) > 0 ? "You pay the rider" : "Nothing to pay" : to() + (paidOf(s, "door") ? " paid " + byHow(paidOf(s, "door").how) : " pays at the door")), el("span", {}, !giver() && !toPay(s) ? "" : money(me() && !R() && s.pay_by === "sender" ? atPick(s) : toPay(s))))),
       el("div", { class: "row" }, chat && s.dispute !== "open" && el("button", { type: "button", onclick: problem }, "Report a problem"), g > 0 && can && el("button", { class: "danger", type: "button", onclick: cancel }, R() ? "Cancel ride" : "Cancel delivery"), shut && me() && el("a", { class: "btn primary", href: pageUrl() }, R() ? "Back to home" : "Send another package"))
     ].filter(Boolean));
   }

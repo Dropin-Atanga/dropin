@@ -28,7 +28,7 @@ async function ride(token, mine) {
     if (!s) return null;
     const i = s.picked_at ? viaAt(s) : -1, v = i >= 0 ? s.via[i] : null;
     return v ? { id: s.id + "v" + i, lat: v.lat, lng: v.lng, place: v.place || "the stop", who: s.name || "the passenger", phone: s.phone, hint: "", drop: true, ride: true, via: true } : T_(s);
-  }, T_ = (s) => s.picked_at ? { id: s.id + "b", lat: s.lat, lng: s.lng, place: s.place, who: s.name || "the recipient", phone: s.phone, hint: s.landmark, drop: true, ride: s.kind === "ride" } : { id: s.id + "a", lat: s.from_lat, lng: s.from_lng, place: s.from_place, who: s.from_name || "the sender", phone: s.from_phone, hint: s.from_note, drop: false, ride: s.kind === "ride" };
+  }, T_ = (s) => s.picked_at ? { id: s.id + "b", lat: s.lat, lng: s.lng, place: s.place, who: s.name || "the recipient", phone: s.phone, hint: s.landmark, drop: true, ride: s.kind === "ride" } : { id: s.id + "a", lat: s.from_lat, lng: s.from_lng, place: s.from_place, who: s.from_name || "the sender", phone: s.from_phone, hint: s.from_note, drop: false, ride: s.kind === "ride", shop: !!s.vendor };
   const sh = shell(0.4), panel = sh.panel, turn = el("div", { class: "turn", hidden: true }, el("span"), el("div", { class: "grow" }, el("b", { class: "num" }), el("span", { class: "tx" }))), chips = el("div", { style: "display:grid;gap:8px;justify-items:start;justify-self:start" }), side = el("div", { style: "display:grid;gap:8px;justify-items:end" });
   const viewBtn = el("button", { class: "round", type: "button", onclick: () => {
     compass.start();
@@ -827,7 +827,7 @@ async function ride(token, mine) {
       });
     }
   }
-  const line_ = (s) => ({ api: (act2, a) => rpc("dl_call", { token, who: "rider", act: act2, stop: s.id, ...a }), name: T(s).who, phone: T(s).phone }), dial = (s) => callMenu(T(s).who, T(s).phone, () => makeCall(line_(s))), callBtn = (s) => el("button", { type: "button", onclick: () => dial(s) }, ic("phone"), "Call");
+  const line_ = (s) => ({ api: (act2, a) => rpc("dl_call", { token, who: "rider", act: act2, stop: s.id, ...a }), name: T(s).who, phone: T(s).phone }), dial = (s) => callMenu(T(s).who, T(s).phone, () => makeCall(line_(s))), callBtn = (s) => el("button", { type: "button", onclick: () => dial(s) }, ic("phone"), T(s).shop ? "Call customer" : "Call");
   const chatBtn = (s, c) => el("button", { class: c || "", type: "button", onclick: () => chat(s) }, ic("message-circle"), "Chat", unread(s) > 0 && el("span", { class: "badge" }, String(unread(s))));
   const nav = (t) => "https://www.google.com/maps/dir/?api=1&destination=" + t.lat + "%2C" + t.lng + "&travelmode=" + (data.vehicle === "bike" ? "two-wheeler" : "driving") + "&dir_action=navigate";
   async function go(s, quiet) {
@@ -913,6 +913,20 @@ async function ride(token, mine) {
       oops(e);
     }
   }
+  /* the shop to collect from */
+  const shops = {}, shopCard = (s) => {
+    if (!s.vendor || s.picked_at) return null;
+    const box = el("div", { class: "shopcard", hidden: true }), show = (v) => {
+      if (!v) return;
+      box.replaceChildren(el("div", { class: "row nowrap" }, el("button", { class: "spic shop", type: "button", "aria-label": "See the shop", onclick: () => shopBig(v) }, shopPic(v.photo, "", "shop")), el("div", { class: "grow" }, el("b", { class: "cut" }, v.name), el("span", { class: "hint cut" }, v.cat)), shopPic(v.logo, "Logo of " + v.name, "", sellIcon(v.cat))), el("a", { class: "btn", href: "tel:+" + v.phone }, ic("phone"), "Call the shop"));
+      box.hidden = false;
+    }, c = shops[s.vendor];
+    if (c && !c.then) show(c.v);
+    else (c || (shops[s.vendor] = rpc("dl_vendors", { one: s.vendor }).then((l) => (shops[s.vendor] = { v: l[0] }).v))).then(show).catch(() => {
+      delete shops[s.vendor];
+    });
+    return box;
+  };
   /* the customer's own photo, only when they added one */
   const custPic = {}, custFace = (s) => {
     const who = s.from_name || "the customer", box = el("button", { class: "face", type: "button", "aria-label": "Photo of " + who, hidden: true }), show = (u) => {
@@ -921,7 +935,7 @@ async function ride(token, mine) {
       box.hidden = false;
       box.onclick = () => openDialog(who, el("div", { class: "db" }, el("img", { class: "full", src: u, alt: "Photo of " + who })));
     };
-    if (s.kind !== "ride" && s.picked_at) return box;
+    if (s.kind !== "ride" && (s.picked_at || s.vendor)) return box;
     const c = custPic[s.id];
     if (c && !c.then) show(c.u);
     else (c || (custPic[s.id] = rpc("dl_rider_face", { token, stop: s.id }).then((u) => (custPic[s.id] = { u }).u))).then(show).catch(() => {
@@ -1007,10 +1021,11 @@ async function ride(token, mine) {
       }) }, busy_ ? el("span", { class: "spin" }) : ic("camera"), busy_ ? "Saving the photo" : "Take photo of the package");
       B(
         prog(2),
-        el("div", { class: "row nowrap" }, custFace(s), el("h1", { class: "grow" }, "Collect from " + t.who)),
+        el("div", { class: "row nowrap" }, custFace(s), el("h1", { class: "grow" }, "Collect from " + (t.shop ? t.place : t.who))),
         !s.got_at && s.at_pickup && waitBox(s.at_pickup, s.pick_m <= 150 && "pack"),
-        +s.wait_fee > 0 && el("p", { class: "hint" }, "Includes " + money(+s.wait_fee) + " waiting time, paid by the sender"),
+        +s.wait_fee > 0 && el("p", { class: "hint" }, "Includes " + money(+s.wait_fee) + " waiting time, paid " + (s.vendor ? "at the door" : "by the sender")),
         t.hint && el("p", { style: "font-size:18px" }, t.hint),
+        shopCard(s),
         el("p", { class: "pack" }, el("span", { class: "post" }, ic("package")), el("b", {}, s.item || "Package"), el("span", {})),
         !s.got_at ? el("div", { class: "stack", style: "gap:8px" }, el("button", { class: "primary big1", type: "button", onclick: () => did(s, "got").then((r) => r && redraw()) }, ic("package"), "I have the package"), el("p", { class: "hint" }, "This stops the clock. Then take your time to check it and take the photo.")) : owe > 0 ? el("div", {}, el("div", { class: "do" + (paid ? " ok" : "") }, el("i", {}, paid ? ic("check") : "1"), payStep(s, "pickup", owe, redraw)), el("div", { class: "do" }, el("i", {}, "2"), el("div", { class: "stack" }, el("b", {}, "Photo of the package"), pic))) : pic,
         el("div", { class: "row fill" }, chatBtn(s), callBtn(s)),
@@ -1033,10 +1048,11 @@ async function ride(token, mine) {
       const w = where(), gate = stage === "gate", t = T(s);
       B(
         prog(gate ? 4 : t.drop ? 3 : 1, t.ride),
-        el("div", { class: "goal" }, !gate && custFace(s), el("div", { class: "grow" }, el("p", { class: "hint" }, gate ? "At the drop-off" : t.ride ? t.drop ? "Take " + t.who + " to" : "Pick up " + t.who : t.drop ? "Deliver to " + t.who : "Pick up from " + t.who), el("h2", {}, gate ? t.who : t.place), t.via && el("p", { class: "hint" }, "Extra stop, then " + s.place)), !gate && el("div", { style: "text-align:right" }, el("div", { class: "disp num left-m" }, w ? fmtD(w.m) : "…"), el("div", { class: "hint num left-s" }, w && w.s != null ? "about " + fmtT(Math.max(60, w.s)) : ""))),
+        el("div", { class: "goal" }, !gate && custFace(s), el("div", { class: "grow" }, el("p", { class: "hint" }, gate ? "At the drop-off" : t.ride ? t.drop ? "Take " + t.who + " to" : "Pick up " + t.who : t.drop ? "Deliver to " + t.who : t.shop ? "Pick up from the shop" : "Pick up from " + t.who), el("h2", {}, gate ? t.who : t.place), t.via && el("p", { class: "hint" }, "Extra stop, then " + s.place)), !gate && el("div", { style: "text-align:right" }, el("div", { class: "disp num left-m" }, w ? fmtD(w.m) : "…"), el("div", { class: "hint num left-s" }, w && w.s != null ? "about " + fmtT(Math.max(60, w.s)) : ""))),
         !gate && endAsk(s),
         !gate && stopAsk(s),
         t.hint && el("p", { style: "font-size:18px" }, t.hint),
+        t.shop && shopCard(s),
         gate && s.end_ask === "ended" && el("p", { class: "hint" }, "Ended early. The price stays the same."),
         gate && t.ride && +s.wait_fee > 0 && el("p", { class: "hint" }, "Includes " + money(+s.wait_fee) + " waiting time"),
         gate && t.ride && payStep(s, "door", toPay(s), redraw),

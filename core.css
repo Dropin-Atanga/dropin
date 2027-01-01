@@ -705,6 +705,21 @@ details[open] summary::after{transform:translate(-4px, 2px) rotate(225deg)}}
 .crop{position:relative;width:264px;height:264px;margin:0 auto;overflow:hidden;border-radius:20px;background:#18181a;touch-action:none;cursor:move;-webkit-user-select:none;user-select:none}
 .crop canvas{position:absolute;left:0;top:0;transform-origin:0 0;max-width:none;display:block}
 .crop::after{content:"";position:absolute;inset:0;top:0;left:0;right:0;bottom:0;border-radius:50%;box-shadow:0 0 0 200px rgba(0,0,0,.55),inset 0 0 0 2px #fff;pointer-events:none}
+.crop.sq::after{border-radius:20px}
+.spic{flex:none;width:60px;height:60px;border-radius:14px;overflow:hidden;background:var(--wash);color:var(--mute);display:grid;place-items:center}
+.spic img{width:100%;height:100%;object-fit:cover;display:block}
+.spic.wide{width:100%;height:auto;min-height:120px;border-radius:16px}
+.spic.wide img{height:auto;max-height:60vh}
+.spic.fill{width:100%;height:100%;border-radius:0}
+.spic.shop{width:84px;height:60px}
+.shopcard{display:grid;grid-gap:12px;gap:12px;padding:14px;border-radius:18px;background:var(--up);border:1px solid var(--rim);box-shadow:var(--shade)}
+button.spic{padding:0;border:0;min-height:0;box-shadow:none}
+.seg.three{grid-template-columns:repeat(3,minmax(0,1fr))}
+.found{grid-template-columns:minmax(0,1fr)}
+.hit .grow{min-width:0}
+.hit .spic{width:52px;height:52px}
+.hit.vend{min-height:64px}
+.old .spic{display:flex;align-items:center;justify-content:center}
 dialog.tour{position:fixed;inset:0;top:0;left:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:0;border:0;border-radius:0;background:none;box-shadow:none;overflow:hidden}
 dialog.tour::backdrop{background:none}
 dialog.tour.plain{background:rgba(0,0,0,.66);display:grid;place-items:center}

@@ -4443,7 +4443,11 @@ const myPic = {
         return toast("That photo could not be read. Choose another one.", { kind: "bad", icon: "camera" });
       }
       d.close();
-      this.crop(u, pic, done);
+      this.crop(pic, { ok: "Save photo", use: async (s) => {
+        await this.save(u, s);
+        done();
+        toast("Profile photo saved", { kind: "ok", icon: "camera" });
+      } });
     };
     const gone = has && el("button", { class: "quiet danger", type: "button", onclick: async () => {
       gone.disabled = true;
@@ -4460,12 +4464,12 @@ const myPic = {
     const d = openDialog("Profile photo", el("div", { class: "db stack" }, hello.face(u, name, "me2"), el("p", { class: "hint", style: "text-align:center" }, role === "rider" ? "Passengers see the face photo the office checked, not this one. If you book a trip yourself, your driver sees this one." : "Your driver sees this photo during a trip, so they can find you."), el("button", { class: "primary", type: "button", onclick: () => pick("") }, "Choose a photo"), el("button", { type: "button", onclick: () => pick("user") }, ic("camera"), "Take a selfie"), gone, m));
   },
   /* opens the file, turns it the right way up and makes it light enough to move smoothly */
-  async open(f) {
+  async open(f, max = 1400) {
     const url = URL.createObjectURL(f), im = new Image();
     im.src = url;
     try {
       await im.decode();
-      const k = Math.min(1, 1400 / Math.max(im.naturalWidth, im.naturalHeight)), c = el("canvas", { width: Math.max(1, Math.round(im.naturalWidth * k)), height: Math.max(1, Math.round(im.naturalHeight * k)) }), g = c.getContext("2d");
+      const k = Math.min(1, max / Math.max(im.naturalWidth, im.naturalHeight)), c = el("canvas", { width: Math.max(1, Math.round(im.naturalWidth * k)), height: Math.max(1, Math.round(im.naturalHeight * k)) }), g = c.getContext("2d");
       g.fillStyle = "#fff";
       g.fillRect(0, 0, c.width, c.height);
       g.drawImage(im, 0, 0, c.width, c.height);
@@ -4474,10 +4478,10 @@ const myPic = {
       URL.revokeObjectURL(url);
     }
   },
-  crop(u, pic, done) {
+  crop(pic, o) {
     const V = 264, base = V / Math.min(pic.width, pic.height), at = {};
     let z = 1, x = pic.width / 2, y = pic.height / 2, gap = 0;
-    const box = el("div", { class: "crop" }, pic), m = el("div", { "aria-live": "polite" });
+    const box = el("div", { class: "crop" + (o.square ? " sq" : "") }, pic), m = el("div", { "aria-live": "polite" });
     const put = () => {
       const k = base * z, h = V / 2 / k;
       x = Math.min(pic.width - h, Math.max(h, x));
@@ -4523,15 +4527,13 @@ const myPic = {
         c.getContext("2d").drawImage(pic, x - w / 2, y - w / 2, w, w, 0, 0, 320, 320);
         let q = 0.85, s = c.toDataURL("image/jpeg", q);
         while (s.length > 58e3 && q > 0.3) s = c.toDataURL("image/jpeg", q -= 0.1);
-        await this.save(u, s);
+        await o.use(s);
         d.close();
-        done();
-        toast("Profile photo saved", { kind: "ok", icon: "camera" });
       } catch (e) {
         m.replaceChildren(el("p", { class: "msg bad" }, e.message));
         use.disabled = no.disabled = false;
       }
-    } }, "Save photo"), no = el("button", { type: "button", onclick: () => d.close() }, "Cancel");
+    } }, o.ok), no = el("button", { type: "button", onclick: () => d.close() }, "Cancel");
     const d = openDialog("Move and zoom", el("div", { class: "db stack" }, box, range, m), el("div", { class: "foot row fill" }, no, use));
     put();
   }
@@ -4741,7 +4743,7 @@ function faceOf(token, proof, name, cls) {
   return box;
 }
 const checked_ = (p) => (p == null ? void 0 : p.ok) ? el("span", { class: "okd" }, ic("shield-check"), "Checked by the office") : el("span", { class: "hint" }, (p == null ? void 0 : p.face) ? "Vehicle is being checked again" : "No photo yet. Check the plate.");
-const ICONS = { "circle-help": '<circle cx="12" cy="12" r="10" /> <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3" /> <path d="M12 17h.01" />', "bell": '<path d="M10.268 21a2 2 0 0 0 3.464 0" /> <path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326" />', "share": '<path d="M12 2v13" /> <path d="m16 6-4-4-4 4" /> <path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8" />', "square-plus": '<rect width="18" height="18" x="3" y="3" rx="2" /> <path d="M8 12h8" /> <path d="M12 8v8" />', "map": '<path d="M14.106 5.553a2 2 0 0 0 1.788 0l3.659-1.83A1 1 0 0 1 21 4.619v12.764a1 1 0 0 1-.553.894l-4.553 2.277a2 2 0 0 1-1.788 0l-4.212-2.106a2 2 0 0 0-1.788 0l-3.659 1.83A1 1 0 0 1 3 19.381V6.618a1 1 0 0 1 .553-.894l4.553-2.277a2 2 0 0 1 1.788 0z" /> <path d="M15 5.764v15" /> <path d="M9 3.236v15" />', "bus": '<path d="M8 6v6" /> <path d="M15 6v6" /> <path d="M2 12h19.6" /> <path d="M18 18h3s.5-1.7.8-2.8c.1-.4.2-.8.2-1.2s-.1-.8-.2-1.2l-1.4-5C20.1 6.8 19.1 6 18 6H4a2 2 0 0 0-2 2v10h3" /> <circle cx="7" cy="18" r="2" /> <path d="M9 18h5" /> <circle cx="16" cy="18" r="2" />', "sun": '<circle cx="12" cy="12" r="4" /> <path d="M12 2v2" /> <path d="M12 20v2" /> <path d="m4.93 4.93 1.41 1.41" /> <path d="m17.66 17.66 1.41 1.41" /> <path d="M2 12h2" /> <path d="M20 12h2" /> <path d="m6.34 17.66-1.41 1.41" /> <path d="m19.07 4.93-1.41 1.41" />', "moon": '<path d="M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401" />', "mic": '<path d="M12 19v3" /> <path d="M19 10v2a7 7 0 0 1-14 0v-2" /> <rect x="9" y="2" width="6" height="13" rx="3" />', "mic-off": '<path d="M12 19v3" /> <path d="M15 9.34V5a3 3 0 0 0-5.68-1.33" /> <path d="M16.95 16.95A7 7 0 0 1 5 12v-2" /> <path d="M18.89 13.23A7 7 0 0 0 19 12v-2" /> <path d="m2 2 20 20" /> <path d="M9 9v3a3 3 0 0 0 5.12 2.12" />', "phone-off": '<path d="M10.1 13.9a14 14 0 0 0 3.732 2.668 1 1 0 0 0 1.213-.303l.355-.465A2 2 0 0 1 17 15h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2 18 18 0 0 1-12.728-5.272" /> <path d="M22 2 2 22" /> <path d="M4.76 13.582A18 18 0 0 1 2 4a2 2 0 0 1 2-2h3a2 2 0 0 1 2 2v3a2 2 0 0 1-.8 1.6l-.468.351a1 1 0 0 0-.292 1.233 14 14 0 0 0 .244.473" />', "send": '<path d="M10.03 15.76a3 3 0 0 0-1.8-1.8l-5.71-2.08a1 1 0 0 1 .1-1.8l17-7a1 1 0 0 1 1.3 1.3l-7 17a1 1 0 0 1-1.86-.04z" /> <path d="M20.7 3.3 9.34 14.66" />', "clock": '<circle cx="12" cy="12" r="10" /> <path d="M12 6v6l4 2" />', "camera": '<path d="M13.997 4a2 2 0 0 1 1.76 1.05l.486.9A2 2 0 0 0 18.003 7H20a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h1.997a2 2 0 0 0 1.759-1.048l.489-.904A2 2 0 0 1 10.004 4z" /> <circle cx="12" cy="13" r="3" />', "message-circle": '<path d="M2.992 16.342a2 2 0 0 1 .094 1.167l-1.065 3.29a1 1 0 0 0 1.236 1.168l3.413-.998a2 2 0 0 1 1.099.092 10 10 0 1 0-4.777-4.719" />', "phone": '<path d="M13.832 16.568a1 1 0 0 0 1.213-.303l.355-.465A2 2 0 0 1 17 15h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2A18 18 0 0 1 2 4a2 2 0 0 1 2-2h3a2 2 0 0 1 2 2v3a2 2 0 0 1-.8 1.6l-.468.351a1 1 0 0 0-.292 1.233 14 14 0 0 0 6.392 6.384" />', "check": '<path d="M20 6 9 17l-5-5" />', "triangle-alert": '<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3" /> <path d="M12 9v4" /> <path d="M12 17h.01" />', "map-pin": '<path d="M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0" /> <circle cx="12" cy="10" r="3" />', "package": '<path d="M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73z" /> <path d="M12 22V12" /> <polyline points="3.29 7 12 12 20.71 7" /> <path d="m7.5 4.27 9 5.15" />', "route": '<path d="M9 5h8.5a1 1 0 0 1 0 7h-11a1 1 0 0 0 0 7H15" /> <circle cx="18" cy="19" r="3" /> <circle cx="6" cy="5" r="3" />', "settings": '<path d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915" /> <circle cx="12" cy="12" r="3" />', "list": '<path d="M3 5h.01" /> <path d="M3 12h.01" /> <path d="M3 19h.01" /> <path d="M8 5h13" /> <path d="M8 12h13" /> <path d="M8 19h13" />', "volume-2": '<path d="M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298z" /> <path d="M16 9a5 5 0 0 1 0 6" /> <path d="M19.364 18.364a9 9 0 0 0 0-12.728" />', "volume-x": '<path d="M11 4.702a.7.7 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.7.7 0 0 0 11 19.298z" /> <path d="m16.5 14.5 5-5" /> <path d="m16.5 9.5 5 5" />', "grip-vertical": '<circle cx="9" cy="12" r="1" /> <circle cx="9" cy="5" r="1" /> <circle cx="9" cy="19" r="1" /> <circle cx="15" cy="12" r="1" /> <circle cx="15" cy="5" r="1" /> <circle cx="15" cy="19" r="1" />', "x": '<path d="M18 6 6 18" /> <path d="m6 6 12 12" />', "arrow-up": '<path d="m5 12 7-7 7 7" /> <path d="M12 19V5" />', "corner-up-left": '<path d="M20 20v-7a4 4 0 0 0-4-4H4" /> <path d="M9 14 4 9l5-5" />', "corner-up-right": '<path d="m15 14 5-5-5-5" /> <path d="M4 20v-7a4 4 0 0 1 4-4h12" />', "move-up-left": '<path d="M5 11V5h6" /> <path d="m5 5 14 14" />', "move-up-right": '<path d="M13 5h6v6" /> <path d="M19 5 5 19" />', "undo-2": '<path d="M9 14 4 9l5-5" /> <path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5 5.5 5.5 0 0 1-5.5 5.5H11" />', "flag": '<path d="M4 22V4a1 1 0 0 1 .4-.8A6 6 0 0 1 8 2c3 0 5 2 7.333 2q2 0 3.067-.8A1 1 0 0 1 20 4v10a1 1 0 0 1-.4.8A6 6 0 0 1 16 16c-3 0-5-2-8-2a6 6 0 0 0-4 1.528" />', "navigation": '<path d="M10.03 15.76a3 3 0 0 0-1.8-1.8l-5.71-2.08a1 1 0 0 1 .1-1.8l17-7a1 1 0 0 1 1.3 1.3l-7 17a1 1 0 0 1-1.86-.04z" />', "locate-fixed": '<line x1="2" x2="5" y1="12" y2="12" /> <line x1="19" x2="22" y1="12" y2="12" /> <line x1="12" x2="12" y1="2" y2="5" /> <line x1="12" x2="12" y1="19" y2="22" /> <circle cx="12" cy="12" r="7" /> <circle cx="12" cy="12" r="3" />', "wifi-off": '<path d="M12 20h.01" /> <path d="M8.5 16.429a5 5 0 0 1 7 0" /> <path d="M5 12.859a10 10 0 0 1 5.17-2.69" /> <path d="M19 12.859a10 10 0 0 0-2.007-1.523" /> <path d="M2 8.82a15 15 0 0 1 4.177-2.643" /> <path d="M22 8.82a15 15 0 0 0-11.288-3.764" /> <path d="m2 2 20 20" />', "circle-check": '<circle cx="12" cy="12" r="10" /> <path d="m16 9-5.5 5.5L8 12" />', "plus": '<path d="M5 12h14" /> <path d="M12 5v14" />', "shield-check": '<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z" /> <path d="m9 12 2 2 4-4" />', "rotate-cw": '<path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8" /> <path d="M21 3v5h-5" />', "house": '<path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8" /> <path d="M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />', "layers": '<path d="M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z" /> <path d="M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12" /> <path d="M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17" />', "chevron-right": '<path d="m9 18 6-6-6-6" />', "user": '<path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2" /> <circle cx="12" cy="7" r="4" />', "search": '<path d="m21 21-4.34-4.34" /> <circle cx="11" cy="11" r="8" />', "arrow-left": '<path d="m12 19-7-7 7-7" /> <path d="M19 12H5" />' };
+const ICONS = { "store": '<path d="M15 21v-5a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v5" /> <path d="M17.774 10.31a1.12 1.12 0 0 0-1.549 0 2.5 2.5 0 0 1-3.451 0 1.12 1.12 0 0 0-1.548 0 2.5 2.5 0 0 1-3.452 0 1.12 1.12 0 0 0-1.549 0 2.5 2.5 0 0 1-3.77-3.248l2.889-4.184A2 2 0 0 1 7 2h10a2 2 0 0 1 1.653.873l2.895 4.192a2.5 2.5 0 0 1-3.774 3.244" /> <path d="M4 10.95V19a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8.05" />', "utensils": '<path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2" /> <path d="M7 2v20" /> <path d="M21 15V2a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2zm0 0v7" />', "shopping-basket": '<path d="m15 11-1 9" /> <path d="m19 11-4-7" /> <path d="M2 11h20" /> <path d="m3.5 11 1.6 7.4a2 2 0 0 0 2 1.6h9.8a2 2 0 0 0 2-1.6l1.7-7.4" /> <path d="M4.5 15.5h15" /> <path d="m5 11 4-7" /> <path d="m9 11 1 9" />', "shirt": '<path d="M20.38 3.46 16 2a4 4 0 0 1-8 0L3.62 3.46a2 2 0 0 0-1.34 2.23l.58 3.47a1 1 0 0 0 .99.84H6v10c0 1.1.9 2 2 2h8a2 2 0 0 0 2-2V10h2.15a1 1 0 0 0 .99-.84l.58-3.47a2 2 0 0 0-1.34-2.23" />', "pill": '<path d="m10.5 20.5 10-10a4.95 4.95 0 1 0-7-7l-10 10a4.95 4.95 0 1 0 7 7" /> <path d="m8.5 8.5 7 7" />', "smartphone": '<rect x="6" y="2" width="12" height="20" rx="2" ry="2" /> <path d="M12 18h.01" />', "sparkles": '<path d="M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594z" /> <path d="M20 2v4" /> <path d="M22 4h-4" /> <circle cx="4" cy="20" r="2" />', "hammer": '<path d="m15 12-9.373 9.373a1 1 0 0 1-3.001-3L12 9" /> <path d="m18 15 4-4" /> <path d="m21.5 11.5-1.914-1.914A2 2 0 0 1 19 8.172v-.344a2 2 0 0 0-.586-1.414l-1.657-1.657A6 6 0 0 0 12.516 3H9l1.243 1.243A6 6 0 0 1 12 8.485V10l2 2h1.172a2 2 0 0 1 1.414.586L18.5 14.5" />', "book-open": '<path d="M12 5v16" /> <path d="M20.001 19A2 2 0 0 0 22 17V5a2 2 0 0 0-1.999-2L16 3.002A5 5 0 0 0 12 5a5 5 0 0 0-4-2H4a2 2 0 0 0-2 2v12a2 2 0 0 0 1.999 2H8a5 5 0 0 1 4 2 5 5 0 0 1 4-2z" />', "gift": '<path d="M12 7v14" /> <path d="M20 11v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-8" /> <path d="M7.5 7a1 1 0 0 1 0-5A4.8 8 0 0 1 12 7a4.8 8 0 0 1 4.5-5 1 1 0 0 1 0 5" /> <rect x="3" y="7" width="18" height="4" rx="1" />', "circle-help": '<circle cx="12" cy="12" r="10" /> <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3" /> <path d="M12 17h.01" />', "bell": '<path d="M10.268 21a2 2 0 0 0 3.464 0" /> <path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326" />', "share": '<path d="M12 2v13" /> <path d="m16 6-4-4-4 4" /> <path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8" />', "square-plus": '<rect width="18" height="18" x="3" y="3" rx="2" /> <path d="M8 12h8" /> <path d="M12 8v8" />', "map": '<path d="M14.106 5.553a2 2 0 0 0 1.788 0l3.659-1.83A1 1 0 0 1 21 4.619v12.764a1 1 0 0 1-.553.894l-4.553 2.277a2 2 0 0 1-1.788 0l-4.212-2.106a2 2 0 0 0-1.788 0l-3.659 1.83A1 1 0 0 1 3 19.381V6.618a1 1 0 0 1 .553-.894l4.553-2.277a2 2 0 0 1 1.788 0z" /> <path d="M15 5.764v15" /> <path d="M9 3.236v15" />', "bus": '<path d="M8 6v6" /> <path d="M15 6v6" /> <path d="M2 12h19.6" /> <path d="M18 18h3s.5-1.7.8-2.8c.1-.4.2-.8.2-1.2s-.1-.8-.2-1.2l-1.4-5C20.1 6.8 19.1 6 18 6H4a2 2 0 0 0-2 2v10h3" /> <circle cx="7" cy="18" r="2" /> <path d="M9 18h5" /> <circle cx="16" cy="18" r="2" />', "sun": '<circle cx="12" cy="12" r="4" /> <path d="M12 2v2" /> <path d="M12 20v2" /> <path d="m4.93 4.93 1.41 1.41" /> <path d="m17.66 17.66 1.41 1.41" /> <path d="M2 12h2" /> <path d="M20 12h2" /> <path d="m6.34 17.66-1.41 1.41" /> <path d="m19.07 4.93-1.41 1.41" />', "moon": '<path d="M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401" />', "mic": '<path d="M12 19v3" /> <path d="M19 10v2a7 7 0 0 1-14 0v-2" /> <rect x="9" y="2" width="6" height="13" rx="3" />', "mic-off": '<path d="M12 19v3" /> <path d="M15 9.34V5a3 3 0 0 0-5.68-1.33" /> <path d="M16.95 16.95A7 7 0 0 1 5 12v-2" /> <path d="M18.89 13.23A7 7 0 0 0 19 12v-2" /> <path d="m2 2 20 20" /> <path d="M9 9v3a3 3 0 0 0 5.12 2.12" />', "phone-off": '<path d="M10.1 13.9a14 14 0 0 0 3.732 2.668 1 1 0 0 0 1.213-.303l.355-.465A2 2 0 0 1 17 15h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2 18 18 0 0 1-12.728-5.272" /> <path d="M22 2 2 22" /> <path d="M4.76 13.582A18 18 0 0 1 2 4a2 2 0 0 1 2-2h3a2 2 0 0 1 2 2v3a2 2 0 0 1-.8 1.6l-.468.351a1 1 0 0 0-.292 1.233 14 14 0 0 0 .244.473" />', "send": '<path d="M10.03 15.76a3 3 0 0 0-1.8-1.8l-5.71-2.08a1 1 0 0 1 .1-1.8l17-7a1 1 0 0 1 1.3 1.3l-7 17a1 1 0 0 1-1.86-.04z" /> <path d="M20.7 3.3 9.34 14.66" />', "clock": '<circle cx="12" cy="12" r="10" /> <path d="M12 6v6l4 2" />', "camera": '<path d="M13.997 4a2 2 0 0 1 1.76 1.05l.486.9A2 2 0 0 0 18.003 7H20a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h1.997a2 2 0 0 0 1.759-1.048l.489-.904A2 2 0 0 1 10.004 4z" /> <circle cx="12" cy="13" r="3" />', "message-circle": '<path d="M2.992 16.342a2 2 0 0 1 .094 1.167l-1.065 3.29a1 1 0 0 0 1.236 1.168l3.413-.998a2 2 0 0 1 1.099.092 10 10 0 1 0-4.777-4.719" />', "phone": '<path d="M13.832 16.568a1 1 0 0 0 1.213-.303l.355-.465A2 2 0 0 1 17 15h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2A18 18 0 0 1 2 4a2 2 0 0 1 2-2h3a2 2 0 0 1 2 2v3a2 2 0 0 1-.8 1.6l-.468.351a1 1 0 0 0-.292 1.233 14 14 0 0 0 6.392 6.384" />', "check": '<path d="M20 6 9 17l-5-5" />', "triangle-alert": '<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3" /> <path d="M12 9v4" /> <path d="M12 17h.01" />', "map-pin": '<path d="M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0" /> <circle cx="12" cy="10" r="3" />', "package": '<path d="M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73z" /> <path d="M12 22V12" /> <polyline points="3.29 7 12 12 20.71 7" /> <path d="m7.5 4.27 9 5.15" />', "route": '<path d="M9 5h8.5a1 1 0 0 1 0 7h-11a1 1 0 0 0 0 7H15" /> <circle cx="18" cy="19" r="3" /> <circle cx="6" cy="5" r="3" />', "settings": '<path d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915" /> <circle cx="12" cy="12" r="3" />', "list": '<path d="M3 5h.01" /> <path d="M3 12h.01" /> <path d="M3 19h.01" /> <path d="M8 5h13" /> <path d="M8 12h13" /> <path d="M8 19h13" />', "volume-2": '<path d="M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298z" /> <path d="M16 9a5 5 0 0 1 0 6" /> <path d="M19.364 18.364a9 9 0 0 0 0-12.728" />', "volume-x": '<path d="M11 4.702a.7.7 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.7.7 0 0 0 11 19.298z" /> <path d="m16.5 14.5 5-5" /> <path d="m16.5 9.5 5 5" />', "grip-vertical": '<circle cx="9" cy="12" r="1" /> <circle cx="9" cy="5" r="1" /> <circle cx="9" cy="19" r="1" /> <circle cx="15" cy="12" r="1" /> <circle cx="15" cy="5" r="1" /> <circle cx="15" cy="19" r="1" />', "x": '<path d="M18 6 6 18" /> <path d="m6 6 12 12" />', "arrow-up": '<path d="m5 12 7-7 7 7" /> <path d="M12 19V5" />', "corner-up-left": '<path d="M20 20v-7a4 4 0 0 0-4-4H4" /> <path d="M9 14 4 9l5-5" />', "corner-up-right": '<path d="m15 14 5-5-5-5" /> <path d="M4 20v-7a4 4 0 0 1 4-4h12" />', "move-up-left": '<path d="M5 11V5h6" /> <path d="m5 5 14 14" />', "move-up-right": '<path d="M13 5h6v6" /> <path d="M19 5 5 19" />', "undo-2": '<path d="M9 14 4 9l5-5" /> <path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5 5.5 5.5 0 0 1-5.5 5.5H11" />', "flag": '<path d="M4 22V4a1 1 0 0 1 .4-.8A6 6 0 0 1 8 2c3 0 5 2 7.333 2q2 0 3.067-.8A1 1 0 0 1 20 4v10a1 1 0 0 1-.4.8A6 6 0 0 1 16 16c-3 0-5-2-8-2a6 6 0 0 0-4 1.528" />', "navigation": '<path d="M10.03 15.76a3 3 0 0 0-1.8-1.8l-5.71-2.08a1 1 0 0 1 .1-1.8l17-7a1 1 0 0 1 1.3 1.3l-7 17a1 1 0 0 1-1.86-.04z" />', "locate-fixed": '<line x1="2" x2="5" y1="12" y2="12" /> <line x1="19" x2="22" y1="12" y2="12" /> <line x1="12" x2="12" y1="2" y2="5" /> <line x1="12" x2="12" y1="19" y2="22" /> <circle cx="12" cy="12" r="7" /> <circle cx="12" cy="12" r="3" />', "wifi-off": '<path d="M12 20h.01" /> <path d="M8.5 16.429a5 5 0 0 1 7 0" /> <path d="M5 12.859a10 10 0 0 1 5.17-2.69" /> <path d="M19 12.859a10 10 0 0 0-2.007-1.523" /> <path d="M2 8.82a15 15 0 0 1 4.177-2.643" /> <path d="M22 8.82a15 15 0 0 0-11.288-3.764" /> <path d="m2 2 20 20" />', "circle-check": '<circle cx="12" cy="12" r="10" /> <path d="m16 9-5.5 5.5L8 12" />', "plus": '<path d="M5 12h14" /> <path d="M12 5v14" />', "shield-check": '<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z" /> <path d="m9 12 2 2 4-4" />', "rotate-cw": '<path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8" /> <path d="M21 3v5h-5" />', "house": '<path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8" /> <path d="M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />', "layers": '<path d="M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z" /> <path d="M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12" /> <path d="M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17" />', "chevron-right": '<path d="m9 18 6-6-6-6" />', "user": '<path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2" /> <circle cx="12" cy="7" r="4" />', "search": '<path d="m21 21-4.34-4.34" /> <circle cx="11" cy="11" r="8" />', "arrow-left": '<path d="m12 19-7-7 7-7" /> <path d="M19 12H5" />' };
 function ic(n) {
   const s = el("span", { class: "ic", "aria-hidden": "true" });
   s.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">' + ICONS[n] + "</svg>";
@@ -4911,7 +4913,7 @@ const voice = (() => {
   phoneVoice.subs.add(tell);
   function load() {
     if (!ctx || loading) return loading;
-    loading = fetch(appUrl("voice.json?v=48")).then((r) => {
+    loading = fetch(appUrl("voice.json?v=49")).then((r) => {
       if (!r.ok) throw 0;
       return r.json();
     }).then(async (j) => {
@@ -5129,8 +5131,23 @@ const waitBox = (t, pay) => {
 };
 setInterval(() => document.querySelectorAll("[data-since]").forEach(paintWait), 1e3);
 const viaAt = (s) => (s.via || []).findIndex((v) => !v.out);
-const atPick = (s) => (s.pay_by === "sender" ? +s.fee || 0 : 0) + (s.kind !== "ride" ? +s.wait_fee || 0 : 0);
-const toPay = (s) => (+s.cash || 0) + (s.fee_paid ? 0 : +s.fee || 0);
+const atPick = (s) => s.vendor ? 0 : (s.pay_by === "sender" ? +s.fee || 0 : 0) + (s.kind !== "ride" ? +s.wait_fee || 0 : 0);
+const toPay = (s) => (+s.cash || 0) + (s.vendor ? +s.wait_fee || 0 : 0) + (s.fee_paid ? 0 : +s.fee || 0);
+/* vendors: shops the office added */
+const SELLS = [["Food", "utensils"], ["Groceries", "shopping-basket"], ["Clothes", "shirt"], ["Pharmacy", "pill"], ["Phones and electronics", "smartphone"], ["Beauty", "sparkles"], ["Hardware", "hammer"], ["Books and stationery", "book-open"], ["Gifts", "gift"]];
+const sellIcon = (c) => (SELLS.find((x) => x[0] === c) || [0, "store"])[1];
+const shopPic = (p, alt, cls, icon = "store") => {
+  const box = el("span", { class: "spic " + (cls || "") }, ic(icon));
+  if (p) {
+    const i = new Image();
+    i.alt = alt || "";
+    i.onload = () => box.replaceChildren(i);
+    i.src = CONFIG.db + "/storage/v1/object/public/vendors/" + p;
+  }
+  return box;
+};
+const shopBig = (v) => openDialog(v.name, el("div", { class: "db stack" }, shopPic(v.photo, "Photo of " + v.name, "wide"), el("p", {}, v.place + (v.hint ? ". " + v.hint : ""))));
+const shopHead = (v) => el("div", { class: "row nowrap" }, shopPic(v.logo, "Logo of " + v.name, "", sellIcon(v.cat)), el("div", { class: "grow" }, el("b", { class: "cut", style: "font-size:19px" }, v.name), el("span", { class: "hint cut" }, v.cat + ", " + v.place)));
 const isLight = () => document.documentElement.classList.contains("light"), modes = /* @__PURE__ */ new Set();
 const modeSaved = () => {
   try {
@@ -5557,19 +5574,19 @@ const recents = () => store.get("recent", []).filter(areaOf);
 function pickPlace(kind, other) {
   return new Promise((done) => {
     let out = null, timer;
-    const A = kind === "from", X = kind === "stop", field = el("input", { placeholder: X ? "Search the stop" : A ? "Search pickup place" : "Search drop-off place", "aria-label": X ? "Extra stop" : A ? "Pickup place" : "Drop-off place", autocomplete: "off", enterKeyHint: "search" }), list = el("div", { class: "found" }), note2 = el("div", { "aria-live": "polite" });
+    const A = kind === "from", X = kind === "stop", V = kind === "shop", field = el("input", { placeholder: V ? "Search the shop or a place near it" : X ? "Search the stop" : A ? "Search pickup place" : "Search drop-off place", "aria-label": V ? "Place of the shop" : X ? "Extra stop" : A ? "Pickup place" : "Drop-off place", autocomplete: "off", enterKeyHint: "search" }), list = el("div", { class: "found" }), note2 = el("div", { "aria-live": "polite" });
     const settle = async (p, label, why) => {
-      const q = await pickOnMap(X ? "Confirm the stop" : A ? "Confirm the pickup spot" : "Confirm the drop-off spot", p, why, X ? "Confirm stop" : A ? "Confirm pickup" : "Confirm drop-off");
+      const q = await pickOnMap(V ? "Put the pin on the shop's door" : X ? "Confirm the stop" : A ? "Confirm the pickup spot" : "Confirm the drop-off spot", p, why, V ? "This is the spot" : X ? "Confirm stop" : A ? "Confirm pickup" : "Confirm drop-off");
       if (!q) return;
       note2.replaceChildren(el("p", { class: "row hint" }, el("span", { class: "spin" }), "One moment…"));
       const n = label && metres(p, q) < 120 ? label : await placeName(q);
       out = { lat: q.lat, lng: q.lng, place: n };
-      store.set("recent", [out, ...recents().filter((x) => metres(x, out) > 40)].slice(0, 6));
+      if (!V) store.set("recent", [out, ...recents().filter((x) => metres(x, out) > 40)].slice(0, 6));
       d.close();
     };
     const row = (icon, a, b, on) => el("button", { class: "hit", type: "button", onclick: on }, el("span", { class: "hi" }, ic(icon)), el("span", { class: "grow" }, el("b", { class: "cut" }, a), b && el("span", { class: "hint cut" }, b)));
     const base = () => list.replaceChildren(
-      row("locate-fixed", "My current location", "Best if you are there now", async (e) => {
+      row("locate-fixed", V ? "I am at the shop now" : "My current location", V ? "Most exact" : "Best if you are there now", async (e) => {
         const b = e.currentTarget;
         b.disabled = true;
         note2.replaceChildren(el("p", { class: "row hint" }, el("span", { class: "spin" }), "Finding you…"));
@@ -5584,7 +5601,7 @@ function pickPlace(kind, other) {
         b.disabled = false;
       }),
       row("map-pin", "Choose on the map", "Move the map to the exact spot", () => settle(other || (HERE && areaOf(HERE) ? HERE : GH))),
-      ...recents().filter((x) => !other || metres(x, other) > 40).map((x) => row("clock", x.place, (areaOf(x) || {}).name, () => {
+      ...(V ? [] : recents()).filter((x) => !other || metres(x, other) > 40).map((x) => row("clock", x.place, (areaOf(x) || {}).name, () => {
         out = x;
         d.close();
       }))
@@ -5669,7 +5686,7 @@ function pickPlace(kind, other) {
       clearTimeout(timer);
       timer = setTimeout(show, 70);
     };
-    const d = openDialog(X ? "Where do you want to stop?" : A ? "Where from?" : "Where to?", el("form", { class: "db stack", onsubmit: (e) => {
+    const d = openDialog(V ? "Where is the shop?" : X ? "Where do you want to stop?" : A ? "Where from?" : "Where to?", el("form", { class: "db stack", onsubmit: (e) => {
       e.preventDefault();
       clearTimeout(timer);
       list.querySelector(".hit") && !/^https?:|\d\.\d/.test(field.value) && suggest(field.value, from_()).length ? field.blur() : online();

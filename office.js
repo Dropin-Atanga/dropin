@@ -22,7 +22,7 @@ async function office() {
     } }, "Sign out and switch account") : el("div", { class: "loc" }, accountForm("", office)), el("a", { class: "btn quiet", href: appUrl("") }, "I want to send a package")]);
     return;
   }
-  let data = null, tab = "orders", map = null, sig = "", first = true, open = null;
+  let shops = null, shopErr = "", data = null, tab = "orders", map = null, sig = "", first = true, open = null;
   const was = {}, sh = shell(0.6);
   hello.when("", null, () => true);
   $("#app").replaceChildren(sh.root);
@@ -55,7 +55,7 @@ async function office() {
         m.length ? map.fit(m) : map.focus(GH, 13);
       }
     }
-    const k = JSON.stringify([tab, O, R.map((r) => {
+    const k = JSON.stringify([tab, O, shops, shopErr, R.map((r) => {
       var _a2, _b2;
       return [r.id, r.state, r.ride, r.plate, r.online, r.busy, r.name, (_a2 = r.docs) == null ? void 0 : _a2.state, (_b2 = r.docs) == null ? void 0 : _b2.sent, r.twin];
     })]);
@@ -64,13 +64,18 @@ async function office() {
     const at = sh.panel.scrollTop;
     const old = (o) => live(o) && o.took && Date.now() - new Date(o.took) > 108e5;
     const row = (o) => el("button", { class: "item" + (o.dispute === "open" ? " hot" : ""), type: "button", onclick: () => openOrder(o.id) }, el("b", { class: "cut", style: "max-width:100%" }, (o.kind === "ride" ? "Ride: " : "") + o.from + " to " + o.to), el("span", { class: "eta" }, stateOf(o.state, o.kind) + (o.rider && live(o) ? ", " + o.rider : "")), el("span", { class: "hint num" }, money(+o.fee) + ", " + when(o.at)), o.dispute === "open" && el("span", { class: "late" }, "Problem reported"), old(o) && el("span", { class: "late" }, "Open since " + when(o.took) + ". The driver cannot accept anything until it ends."));
-    const tabs = el("div", { class: "seg", role: "group", "aria-label": "View" }, el("button", { type: "button", "aria-pressed": String(tab === "orders"), onclick: () => {
+    const tabs = el("div", { class: "seg three", role: "group", "aria-label": "View" }, el("button", { type: "button", "aria-pressed": String(tab === "orders"), onclick: () => {
       tab = "orders";
       draw();
     } }, "Trips", bad.length > 0 && el("span", { class: "badge" }, String(bad.length))), el("button", { type: "button", "aria-pressed": String(tab === "riders"), onclick: () => {
       tab = "riders";
       draw();
-    } }, "Riders", pend.length > 0 && el("span", { class: "badge" }, String(pend.length))));
+    } }, "Riders", pend.length > 0 && el("span", { class: "badge" }, String(pend.length))), el("button", { type: "button", "aria-pressed": String(tab === "vendors"), onclick: () => {
+      tab = "vendors";
+      draw();
+      loadShops();
+    } }, "Vendors"));
+    const shopRow = (v) => el("div", { class: "item" }, el("div", { class: "row nowrap", style: "width:100%" }, el("button", { class: "spic shop", type: "button", "aria-label": "See the photo of " + v.name, onclick: () => shopBig(v) }, shopPic(v.photo, "", "shop")), el("div", { class: "grow" }, el("b", { class: "cut" }, v.name), el("span", { class: "hint cut" }, v.cat + ", " + v.place), el("span", { class: v.shown ? "hint" : "late" }, v.shown ? v.n === 1 ? "1 delivery" : v.n + " deliveries" : "Hidden from customers")), shopPic(v.logo, "Logo of " + v.name, "", sellIcon(v.cat))), el("div", { class: "row", style: "margin-top:8px" }, el("button", { type: "button", onclick: () => vendorForm(v) }, "Edit"), el("button", { type: "button", onclick: () => shopAct(v, v.shown ? "hide" : "show") }, v.shown ? "Hide" : "Show to customers"), el("a", { class: "btn", href: "tel:+" + v.phone }, ic("phone"), "Call"), el("button", { class: "quiet danger", type: "button", onclick: () => popup({ icon: "triangle-alert", kind: "warn", title: "Remove " + v.name + "?", text: "Customers can no longer choose it. Past deliveries stay on record.", actions: [{ label: "Remove", on: () => shopAct(v, "remove") }, { label: "Keep it", primary: true }] }) }, "Remove")));
     const act = (r, s) => rpc("dl_boss_rider", { who: r.id, state: s }, true).then(() => {
       var _a2;
       toast(s === "ok" ? ((_a2 = r.docs) == null ? void 0 : _a2.state) === "ok" ? r.name + " can deliver now" : r.name + " has to send photos first" : r.name + " is paused", { kind: "ok" });
@@ -99,9 +104,136 @@ async function office() {
       { class: "body stack", style: "align-content:start" },
       el("div", { class: "figs num" }, el("div", {}, el("b", {}, String(L.length)), el("span", { class: "hint" }, "in progress")), el("div", {}, el("b", {}, String(R.filter((r) => r.online).length)), el("span", { class: "hint" }, "online now")), el("div", {}, el("b", {}, money(day.reduce((a, o) => a + +o.fee, 0))), el("span", { class: "hint" }, "fees today"))),
       tabs,
-      ...tab === "orders" ? [pend.length > 0 && el("div", { class: "stack" }, el("h2", {}, pend.length === 1 ? "Rider waiting for approval" : pend.length + " riders waiting for approval"), el("div", { class: "list" }, pend.map(rider))), L.length ? el("div", { class: "list" }, [...bad.filter((o) => !live(o)), ...L].map(row)) : bad.length ? el("div", { class: "list" }, bad.map(row)) : none("Nothing in progress. New requests appear here by themselves."), el("details", {}, el("summary", {}, "Finished, last 7 days"), el("div", { class: "list", style: "padding-top:8px" }, O.filter((o) => !live(o) && o.dispute !== "open").map(row)))].filter(Boolean) : [R.length ? el("div", { class: "list" }, R.map(rider)) : none("No riders yet. Share this link with them: " + appUrl("rider/"))]
+      ...tab === "orders" ? [pend.length > 0 && el("div", { class: "stack" }, el("h2", {}, pend.length === 1 ? "Rider waiting for approval" : pend.length + " riders waiting for approval"), el("div", { class: "list" }, pend.map(rider))), L.length ? el("div", { class: "list" }, [...bad.filter((o) => !live(o)), ...L].map(row)) : bad.length ? el("div", { class: "list" }, bad.map(row)) : none("Nothing in progress. New requests appear here by themselves."), el("details", {}, el("summary", {}, "Finished, last 7 days"), el("div", { class: "list", style: "padding-top:8px" }, O.filter((o) => !live(o) && o.dispute !== "open").map(row)))].filter(Boolean) : tab === "vendors" ? [el("button", { class: "primary big1", type: "button", onclick: () => vendorForm() }, ic("plus"), "Add vendor"), shopErr ? el("p", { class: "msg bad" }, shopErr) : !shops ? el("p", { class: "row hint" }, el("span", { class: "spin" }), "Loading…") : shops.length ? el("div", { class: "list" }, shops.map(shopRow)) : none("No vendors yet. Add food joints, clothes sellers and other shops, so customers can choose them as the pickup point.")] : [R.length ? el("div", { class: "list" }, R.map(rider)) : none("No riders yet. Share this link with them: " + appUrl("rider/"))]
     ));
     sh.panel.scrollTop = at;
+  }
+  async function loadShops() {
+    try {
+      shops = await rpc("dl_boss_vendors", {}, true);
+      shopErr = "";
+    } catch (e) {
+      shopErr = e.message;
+    }
+    if (data) draw();
+  }
+  const dropPic = async (p) => p && fetch(docUrl("vendors/" + p), { method: "DELETE", headers: await docHead() }).catch(() => {
+  });
+  const shopAct = (v, act) => rpc("dl_boss_vendor", { act, d: { id: v.id } }, true).then(() => {
+    toast(v.name + (act === "hide" ? " is hidden from customers" : act === "show" ? " is shown to customers" : " is removed"), { kind: "ok" });
+    loadShops();
+  }).catch((e) => toast(e.message, { kind: "bad" }));
+  function vendorForm(v) {
+    const F = v ? { ...v, phone: local0(v.phone) } : Object.assign({ name: "", cat: "", phone: "", place: "", hint: "", lat: null, lng: null, logo: "", photo: "" }, store.get("vendor.draft", {})), keep = () => {
+      msg.replaceChildren();
+      if (!v) store.set("vendor.draft", F);
+    };
+    const msg = el("div", { "aria-live": "polite" });
+    let typed = !!F.cat && !SELLS.some((x) => x[0] === F.cat), saving = false;
+    const fine = (n) => n.classList.remove("miss"), bind = (k, p) => {
+      const i = el("input", { ...p, value: F[k], oninput: () => {
+        F[k] = i.value;
+        keep();
+        fine(i);
+      } });
+      return i;
+    };
+    const name = bind("name", { maxLength: 60, autocomplete: "off", placeholder: "Ama's Kitchen" }), phone = bind("phone", { type: "tel", autocomplete: "off" }), place = bind("place", { maxLength: 80, autocomplete: "off", placeholder: "Winneba Junction" }), hint = bind("hint", { maxLength: 200, autocomplete: "off", placeholder: "Blue container beside the filling station" }), other = bind("cat", { maxLength: 30, autocomplete: "off", placeholder: "Shoes, flowers, car parts" }), cats = el("div", { class: "chipsrow", role: "group", "aria-label": "What they sell" }), otherBox = el("label", {}, "What do they sell?", other), spot = el("div"), logo = el("div"), photo = el("div");
+    const drawCats = () => {
+      fine(cats);
+      otherBox.hidden = !typed;
+      cats.replaceChildren(...[...SELLS, ["Other", "store"]].map(([c, i]) => el("button", { type: "button", "aria-pressed": String(c === "Other" ? typed : !typed && F.cat === c), onclick: () => {
+        if (c === "Other") {
+          if (!typed) F.cat = other.value = "";
+          typed = true;
+        } else {
+          typed = false;
+          F.cat = c;
+        }
+        keep();
+        drawCats();
+        if (typed) other.focus();
+      } }, ic(i), c)));
+    };
+    const drawSpot = () => {
+      const has = F.lat != null;
+      spot.replaceChildren(el("div", { class: "doc" + (has ? " has" : "") }, el("div", { class: "dpic" }, ic("map-pin")), el("div", { class: "grow" }, el("b", {}, "Exact place"), el("span", { class: "hint" }, has ? "Pin set at " + F.lat.toFixed(5) + ", " + F.lng.toFixed(5) : "Put the pin on the shop's door. It is most exact when you stand at the shop."), el("div", { class: "row" }, el("button", { type: "button", onclick: async () => {
+        const p = await pickPlace("shop", has ? { lat: F.lat, lng: F.lng } : null);
+        if (!p) return;
+        F.lat = p.lat;
+        F.lng = p.lng;
+        if (!F.place.trim() && !/^Pin in /.test(p.place)) {
+          F.place = place.value = p.place.slice(0, 80);
+          fine(place);
+        }
+        keep();
+        drawSpot();
+      } }, ic("map"), has ? "Move the pin" : "Set the place"), has && el("a", { class: "btn quiet", target: "_blank", rel: "noopener", href: "https://www.google.com/maps/search/?api=1&query=" + F.lat + "," + F.lng }, "Check on Google Maps")))));
+    };
+    const send = async (k, src) => {
+      const p = k + "-" + crypto.randomUUID() + ".jpg";
+      let r;
+      try {
+        r = await fetch(docUrl("vendors/" + p), { method: "POST", headers: { ...await docHead(), "Content-Type": "image/jpeg", "cache-control": "max-age=31536000" }, body: await (await fetch(src)).blob() });
+      } catch (e) {
+        throw new Error("No internet. The picture was not sent. Try again.");
+      }
+      if (!r.ok) throw new Error("The picture could not be saved. Try again.");
+      const was = F[k];
+      F[k] = p;
+      keep();
+      if (was && !(v && v[k] === was)) dropPic(was);
+      (k === "logo" ? drawLogo : drawPhoto)();
+    };
+    const take = async (k, cam) => {
+      const f = await takeFile(cam);
+      if (!f) return;
+      const box = k === "logo" ? logo : photo;
+      try {
+        const c = await myPic.open(f, 1200);
+        if (k === "logo") return myPic.crop(c, { ok: "Use this logo", square: true, use: (s) => send("logo", s) });
+        box.append(el("p", { class: "row hint" }, el("span", { class: "spin" }), "Sending the photo…"));
+        await send("photo", c.toDataURL("image/jpeg", 0.8));
+      } catch (e) {
+        (k === "logo" ? drawLogo : drawPhoto)();
+        toast(/internet|saved/.test(e.message) ? e.message : "That picture could not be read. Choose another one.", { kind: "bad", icon: "camera" });
+      }
+    };
+    const tile = (box, k, t, tip, btns) => box.replaceChildren(el("div", { class: "doc" + (F[k] ? " has" : "") }, el("div", { class: "dpic" }, F[k] ? shopPic(F[k], t, "fill") : ic(k === "logo" ? "store" : "camera")), el("div", { class: "grow" }, el("b", {}, t), el("span", { class: "hint" }, F[k] ? "Added" : tip), el("div", { class: "row" }, btns))));
+    const drawLogo = () => tile(logo, "logo", "Logo", "From the gallery, or a clear photo of their sign.", [el("button", { type: "button", onclick: () => take("logo", "") }, F.logo ? "Change logo" : "Add logo")]);
+    const drawPhoto = () => tile(photo, "photo", "Photo of the shop", "From the front, so the rider can recognise it.", [el("button", { type: "button", onclick: () => take("photo", "environment") }, ic("camera"), "Take photo"), el("button", { class: "quiet", type: "button", onclick: () => take("photo", "") }, "Choose a photo")]);
+    drawCats();
+    drawSpot();
+    drawLogo();
+    drawPhoto();
+    const check = () => {
+      const L = [[F.name.trim().length < 2, "the shop name", name], [F.cat.trim().length < 2, "what they sell", typed ? other : cats], [phoneIntl(F.phone).length < 11, "the phone number", phone], [F.lat == null, "the exact place", spot.firstChild], [F.place.trim().length < 2, "the area or landmark", place], [!F.photo, "a photo of the shop", photo.firstChild], [!F.logo, "the logo", logo.firstChild]].filter((x) => x[0]);
+      L.forEach((x) => x[2].classList.add("miss"));
+      if (L.length) {
+        msg.replaceChildren(el("p", { class: "msg" }, "Still missing: " + L.map((x) => x[1]).join(", ") + "."));
+        L[0][2].scrollIntoView({ block: "center", behavior: calm() ? "auto" : "smooth" });
+        return;
+      }
+      msg.replaceChildren();
+      const x = { ...F, name: F.name.trim(), cat: F.cat.trim(), place: F.place.trim(), hint: F.hint.trim(), phone: phoneIntl(F.phone) }, m = el("div", { "aria-live": "polite" }), no = el("button", { type: "button", onclick: () => p.close() }, "Go back"), yes = el("button", { class: "primary", type: "button", onclick: async () => {
+        if (saving) return;
+        saving = yes.disabled = no.disabled = true;
+        try {
+          await rpc("dl_boss_vendor", { act: "save", d: { id: v ? v.id : null, name: x.name, cat: x.cat, phone: x.phone, place: x.place, hint: x.hint, lat: x.lat, lng: x.lng, logo: x.logo, photo: x.photo } }, true);
+          if (v) for (const k of ["logo", "photo"]) if (v[k] !== x[k]) dropPic(v[k]);
+          if (!v) store.set("vendor.draft", {});
+          p.close();
+          d.close();
+          toast(v ? x.name + " is saved" : "Customers can now choose " + x.name, { kind: "ok" });
+          loadShops();
+        } catch (e) {
+          m.replaceChildren(el("p", { class: "msg bad" }, e.message));
+        }
+        saving = yes.disabled = no.disabled = false;
+      } }, v ? "Save changes" : "Confirm vendor");
+      const p = openDialog("Is this correct?", el("div", { class: "db stack" }, el("p", { class: "hint" }, "This is what customers and riders see."), shopPic(x.photo, "Photo of the shop", "wide"), shopHead(x), x.hint && el("p", {}, x.hint), el("p", {}, "Phone: " + local0(x.phone)), el("a", { class: "btn", target: "_blank", rel: "noopener", href: "https://www.google.com/maps/search/?api=1&query=" + x.lat + "," + x.lng }, ic("map-pin"), "Check the pin on Google Maps"), m), el("div", { class: "foot row fill" }, no, yes), "tall");
+    };
+    const d = openDialog(v ? "Edit " + v.name : "Add vendor", el("div", { class: "db stack" }, el("label", {}, "Shop name", name), el("h3", {}, "What do they sell?"), cats, otherBox, el("label", {}, "Shop phone", phone, el("span", { class: "hint" }, "Customers and riders see this number. Ask the shop first.")), el("h3", {}, "Where is it?"), spot, el("label", {}, "Area or landmark", place, el("span", { class: "hint" }, "Shown under the shop name.")), el("label", {}, "How does the rider find it? (optional)", hint), el("h3", {}, "Pictures"), photo, logo, msg), el("div", { class: "foot" }, el("button", { class: "primary big1", type: "button", onclick: check }, "Check and confirm")), "tall");
   }
   function checkDriver(r) {
     const o = r.docs, bike = o.vehicle === "bike", ans = {}, again = o.state !== "sent";
@@ -216,7 +348,7 @@ async function office() {
             } }, "Mark as solved")),
             s.dispute === "settled" && el("p", { class: "msg ok" }, "Problem solved"),
             el("div", { class: "route" }, el("p", {}, el("i", { class: "dot a" }), el("span", {}, s.from_place, el("small", {}, s.from_name), el("a", { href: "tel:+" + s.from_phone }, s.kind === "ride" ? "Call passenger" : "Call sender"))), ...(s.via || []).map((v) => el("p", {}, el("i", { class: "dot v" }), el("span", {}, v.place + (v.skip ? " (skipped)" : "")))), el("p", {}, el("i", { class: "dot b" }), el("span", {}, s.place, s.kind !== "ride" && el("small", {}, s.name), s.kind !== "ride" && el("a", { href: "tel:+" + s.phone }, "Call recipient")))),
-            el("p", { class: "hint" }, [s.item, money(+s.fee) + " for " + (+s.km).toFixed(1) + " km", +s.wait_fee > 0 && "waiting " + money(+s.wait_fee) + (s.kind === "ride" ? " included" : " added, paid by the sender"), s.end_ask === "ended" && "ended early", +s.cash > 0 && "item " + money(+s.cash), x.run && "rider " + x.run.name].filter(Boolean).join(", ")),
+            el("p", { class: "hint" }, [s.item, money(+s.fee) + " for " + (+s.km).toFixed(1) + " km", +s.wait_fee > 0 && "waiting " + money(+s.wait_fee) + (s.kind === "ride" ? " included" : s.vendor ? " added, paid at the door" : " added, paid by the sender"), s.end_ask === "ended" && "ended early", +s.cash > 0 && "item " + money(+s.cash), x.run && "rider " + x.run.name].filter(Boolean).join(", ")),
             el("p", { class: "hint" }, payText(s)),
             x.photos.length > 0 && el("div", { class: "shots" }, x.photos.map((p) => shot(p, s.name))),
             x.photos.some((p) => p.far > 150) && el("p", { class: "msg" }, "A photo was taken more than 150 m from the pin. Open it to check."),
