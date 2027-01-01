@@ -19,5 +19,12 @@
    "type": "image/png",
    "purpose": "any maskable"
   }
+ ],
+ "related_applications": [
+  {
+   "platform": "webapp",
+   "url": "https://dropin-app.com/rider/app.webmanifest",
+   "id": "https://dropin-app.com/rider/"
+  }
  ]
 }
