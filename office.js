@@ -22,7 +22,7 @@ async function office() {
     } }, "Sign out and switch account") : el("div", { class: "loc" }, accountForm("", office)), el("a", { class: "btn quiet", href: appUrl("") }, "I want to send a package")]);
     return;
   }
-  let shops = null, shopErr = "", data = null, tab = "orders", map = null, sig = "", first = true, open = null;
+  let shops = null, shopErr = "", data = null, L_ = null, known = null, feedN = 8, tab = "live", map = null, sig = "", first = true, open = null;
   const was = {}, sh = shell(0.6);
   hello.when("", null, () => true);
   $("#app").replaceChildren(sh.root);
@@ -55,26 +55,26 @@ async function office() {
         m.length ? map.fit(m) : map.focus(GH, 13);
       }
     }
-    const k = JSON.stringify([tab, O, shops, shopErr, R.map((r) => {
+    const k = JSON.stringify([tab, tab === "live" && [L_ && { ...L_, now: 0 }, alarms().map((x) => x.key + x.t), feedN], O, shops, shopErr, R.map((r) => {
       var _a2, _b2;
-      return [r.id, r.state, r.ride, r.plate, r.online, r.busy, r.name, (_a2 = r.docs) == null ? void 0 : _a2.state, (_b2 = r.docs) == null ? void 0 : _b2.sent, r.twin];
+      return [r.id, r.stars, r.state, r.ride, r.plate, r.online, r.busy, r.name, (_a2 = r.docs) == null ? void 0 : _a2.state, (_b2 = r.docs) == null ? void 0 : _b2.sent, r.twin];
     })]);
     if (k === sig) return;
     sig = k;
     const at = sh.panel.scrollTop;
     const old = (o) => live(o) && o.took && Date.now() - new Date(o.took) > 108e5;
     const row = (o) => el("button", { class: "item" + (o.dispute === "open" ? " hot" : ""), type: "button", onclick: () => openOrder(o.id) }, el("b", { class: "cut", style: "max-width:100%" }, (o.kind === "ride" ? "Ride: " : "") + o.from + " to " + o.to), el("span", { class: "eta" }, stateOf(o.state, o.kind) + (o.rider && live(o) ? ", " + o.rider : "")), el("span", { class: "hint num" }, money(+o.fee) + ", " + when(o.at)), o.dispute === "open" && el("span", { class: "late" }, "Problem reported"), old(o) && el("span", { class: "late" }, "Open since " + when(o.took) + ". The driver cannot accept anything until it ends."));
-    const tabs = el("div", { class: "seg three", role: "group", "aria-label": "View" }, el("button", { type: "button", "aria-pressed": String(tab === "orders"), onclick: () => {
-      tab = "orders";
+    const go = (t) => {
+      if (tab === t) return;
+      tab = t;
+      sh.root.classList.toggle("report", t === "reports");
+      if (t === "reports" && innerWidth < 860) sh.set(0.93);
       draw();
-    } }, "Trips", bad.length > 0 && el("span", { class: "badge" }, String(bad.length))), el("button", { type: "button", "aria-pressed": String(tab === "riders"), onclick: () => {
-      tab = "riders";
-      draw();
-    } }, "Riders", pend.length > 0 && el("span", { class: "badge" }, String(pend.length))), el("button", { type: "button", "aria-pressed": String(tab === "vendors"), onclick: () => {
-      tab = "vendors";
-      draw();
-      loadShops();
-    } }, "Vendors"));
+      sh.panel.scrollTop = 0;
+      if (t === "vendors") loadShops();
+      if (t === "live") P.now();
+    }, al = alarms();
+    const nav = el("nav", { class: "nav five", "aria-label": "Office" }, [["live", "Live", "activity", al.length], ["orders", "Trips", "route", bad.length], ["riders", "Riders", "user", pend.length], ["vendors", "Vendors", "store", 0], ["reports", "Reports", "chart-column", 0]].map(([k, t, i, n]) => el("button", { type: "button", "aria-current": tab === k ? "page" : null, onclick: () => go(k) }, ic(i), t, n > 0 && el("span", { class: "badge" }, String(n)))));
     const shopRow = (v) => el("div", { class: "item" }, el("div", { class: "row nowrap", style: "width:100%" }, el("button", { class: "spic shop", type: "button", "aria-label": "See the photo of " + v.name, onclick: () => shopBig(v) }, shopPic(v.photo, "", "shop")), el("div", { class: "grow" }, el("b", { class: "cut" }, v.name), el("span", { class: "hint cut" }, v.cat + ", " + v.place), el("span", { class: v.shown ? "hint" : "late" }, v.shown ? v.n === 1 ? "1 delivery" : v.n + " deliveries" : "Hidden from customers")), shopPic(v.logo, "Logo of " + v.name, "", sellIcon(v.cat))), el("div", { class: "row", style: "margin-top:8px" }, el("button", { type: "button", onclick: () => vendorForm(v) }, "Edit"), el("button", { type: "button", onclick: () => shopAct(v, v.shown ? "hide" : "show") }, v.shown ? "Hide" : "Show to customers"), el("a", { class: "btn", href: "tel:+" + v.phone }, ic("phone"), "Call"), el("button", { class: "quiet danger", type: "button", onclick: () => popup({ icon: "triangle-alert", kind: "warn", title: "Remove " + v.name + "?", text: "Customers can no longer choose it. Past deliveries stay on record.", actions: [{ label: "Remove", on: () => shopAct(v, "remove") }, { label: "Keep it", primary: true }] }) }, "Remove")));
     const act = (r, s) => rpc("dl_boss_rider", { who: r.id, state: s }, true).then(() => {
       var _a2;
@@ -97,16 +97,146 @@ async function office() {
     };
     const seen = (r) => popup({ icon: "shield-check", title: "Have you checked these?", text: "Look at the papers yourself. The photos alone are not enough for passengers.", body: el("ul", { style: "margin:0;padding-left:20px;display:grid;gap:6px" }, (r.vehicle === "car" ? ["Driver's licence for carrying passengers", "Registration, roadworthy and insurance", "Plate " + r.plate + " is on the car (" + (r.look || "no description") + ")"] : ["DVLA commercial rider's licence", "Motorbike registered for commercial use", "A second helmet for passengers", "Plate " + r.plate + " is on the motorbike (" + (r.look || "no description") + ")"]).map((t) => el("li", {}, t))), actions: [{ label: "Yes, approve passengers", primary: true, on: () => rideAct(r, "ok") }, { label: "Not yet", quiet: true }] });
     const people = (r) => r.state === "ok" && r.ride ? el("div", { class: "row", style: "margin-top:8px;width:100%" }, el("span", { style: "width:100%" }, r.ride === "pending" ? "Wants to carry passengers: " + (r.look ? r.look + ", " : "") + r.plate.replace(/-/g, "‑").replace(/ /g, " ") : r.ride === "ok" ? "Carries passengers: " + (r.look ? r.look + ", " : "") + r.plate.replace(/-/g, "‑").replace(/ /g, " ") : "Passengers paused"), r.ride !== "ok" && el("button", { class: r.ride === "pending" ? "primary" : "", type: "button", onclick: () => seen(r) }, r.ride === "pending" ? "Approve passengers" : "Allow passengers"), r.ride !== "off" && el("button", { class: "quiet danger", type: "button", onclick: () => rideAct(r, "off") }, r.ride === "pending" ? "Refuse" : "Stop passengers")) : null;
-    const rider = (r) => el("div", { class: "item" }, el("div", { class: "row nowrap", style: "width:100%" }, el("div", { class: "face" }, vehicleIcon(r.vehicle || "bike")), el("div", { class: "grow" }, el("b", { class: "cut" }, r.name || "No name"), el("span", { class: "hint" }, r.state === "pending" ? "Wants to deliver by " + (r.vehicle === "car" ? "car" : "motorbike") : r.state === "off" ? "Paused" : r.online ? r.busy ? "On a trip" : "Online, free" : "Offline"))), docLine(r), el("div", { class: "row", style: "margin-top:8px" }, r.state === "off" && el("button", { class: "primary", type: "button", onclick: () => act(r, "ok") }, "Allow again"), r.phone && el("a", { class: "btn", href: "tel:+" + r.phone }, ic("phone"), "Call"), r.state !== "off" && el("button", { class: "quiet danger", type: "button", onclick: () => r.state === "pending" ? act(r, "off") : popup({ icon: "triangle-alert", kind: "warn", title: "Pause " + r.name + "?", text: "They stop getting requests. Deliveries they already have continue.", actions: [{ label: "Pause rider", primary: true, on: () => act(r, "off") }, { label: "Keep", quiet: true }] }) }, r.state === "pending" ? "Refuse" : "Pause")), people(r));
+    const rider = (r) => el("div", { class: "item" }, el("div", { class: "row nowrap", style: "width:100%" }, el("div", { class: "face" }, vehicleIcon(r.vehicle || "bike")), el("div", { class: "grow" }, el("b", { class: "cut" }, r.name || "No name"), el("span", { class: "hint" }, r.state === "pending" ? "Wants to deliver by " + (r.vehicle === "car" ? "car" : "motorbike") : r.state === "off" ? "Paused" : r.online ? r.busy ? "On a trip" : "Online, free" : "Offline"), r.stars && el("span", { class: "hint", style: "display:block" }, starText(r.stars))), r.state !== "pending" && el("button", { class: "quiet", type: "button", onclick: () => driverRecord(r) }, "Record")), docLine(r), el("div", { class: "row", style: "margin-top:8px" }, r.state === "off" && el("button", { class: "primary", type: "button", onclick: () => act(r, "ok") }, "Allow again"), r.phone && el("a", { class: "btn", href: "tel:+" + r.phone }, ic("phone"), "Call"), r.state !== "off" && el("button", { class: "quiet danger", type: "button", onclick: () => r.state === "pending" ? act(r, "off") : popup({ icon: "triangle-alert", kind: "warn", title: "Pause " + r.name + "?", text: "They stop getting requests. Deliveries they already have continue.", actions: [{ label: "Pause rider", primary: true, on: () => act(r, "off") }, { label: "Keep", quiet: true }] }) }, r.state === "pending" ? "Refuse" : "Pause")), people(r));
     const none = (t) => el("p", { class: "hint" }, t);
     sh.panel.replaceChildren(el(
       "div",
       { class: "body stack", style: "align-content:start" },
-      el("div", { class: "figs num" }, el("div", {}, el("b", {}, String(L.length)), el("span", { class: "hint" }, "in progress")), el("div", {}, el("b", {}, String(R.filter((r) => r.online).length)), el("span", { class: "hint" }, "online now")), el("div", {}, el("b", {}, money(day.reduce((a, o) => a + +o.fee, 0))), el("span", { class: "hint" }, "fees today"))),
-      tabs,
-      ...tab === "orders" ? [pend.length > 0 && el("div", { class: "stack" }, el("h2", {}, pend.length === 1 ? "Rider waiting for approval" : pend.length + " riders waiting for approval"), el("div", { class: "list" }, pend.map(rider))), L.length ? el("div", { class: "list" }, [...bad.filter((o) => !live(o)), ...L].map(row)) : bad.length ? el("div", { class: "list" }, bad.map(row)) : none("Nothing in progress. New requests appear here by themselves."), el("details", {}, el("summary", {}, "Finished, last 7 days"), el("div", { class: "list", style: "padding-top:8px" }, O.filter((o) => !live(o) && o.dispute !== "open").map(row)))].filter(Boolean) : tab === "vendors" ? [el("button", { class: "primary big1", type: "button", onclick: () => vendorForm() }, ic("plus"), "Add vendor"), shopErr ? el("p", { class: "msg bad" }, shopErr) : !shops ? el("p", { class: "row hint" }, el("span", { class: "spin" }), "Loading…") : shops.length ? el("div", { class: "list" }, shops.map(shopRow)) : none("No vendors yet. Add food joints, clothes sellers and other shops, so customers can choose them as the pickup point.")] : [R.length ? el("div", { class: "list" }, R.map(rider)) : none("No riders yet. Share this link with them: " + appUrl("rider/"))]
-    ));
+      tab === "reports" && reportsBox(),
+      tab === "live" && liveBox(al, row, O),
+      ...["live", "reports"].includes(tab) ? [] : tab === "orders" ? [el("h1", {}, "Trips"), pend.length > 0 && el("div", { class: "stack" }, el("h2", {}, pend.length === 1 ? "Rider waiting for approval" : pend.length + " riders waiting for approval"), el("div", { class: "list" }, pend.map(rider))), L.length ? el("div", { class: "list" }, [...bad.filter((o) => !live(o)), ...L].map(row)) : bad.length ? el("div", { class: "list" }, bad.map(row)) : none("Nothing in progress. New requests appear here by themselves."), el("details", {}, el("summary", {}, "Finished, last 7 days"), el("div", { class: "list", style: "padding-top:8px" }, O.filter((o) => !live(o) && o.dispute !== "open").map(row)))].filter(Boolean) : tab === "vendors" ? [el("h1", {}, "Vendors"), el("button", { class: "primary big1", type: "button", onclick: () => vendorForm() }, ic("plus"), "Add vendor"), shopErr ? el("p", { class: "msg bad" }, shopErr) : !shops ? el("p", { class: "row hint" }, el("span", { class: "spin" }), "Loading…") : shops.length ? el("div", { class: "list" }, shops.map(shopRow)) : none("No vendors yet. Add food joints, clothes sellers and other shops, so customers can choose them as the pickup point.")] : [el("h1", {}, "Riders"), R.length ? el("div", { class: "list" }, R.map(rider)) : none("No riders yet. Share this link with them: " + appUrl("rider/"))]
+    ), nav);
     sh.panel.scrollTop = at;
+  }
+  /* what needs somebody now. Times are generous, so this list stays short enough to act on */
+  const mins = (t) => Math.floor((Date.now() - new Date(t)) / 6e4), forMin = (m) => m < 60 ? m + " min" : Math.floor(m / 60) + " h " + m % 60 + " min";
+  function alarms() {
+    if (!L_) return [];
+    const out = [];
+    for (const s of L_.active) {
+      const ride = s.kind === "ride", d = s.rider ? s.rider.split(" ")[0] : "Driver", add = (k, t, hard) => out.push({ key: s.id + k, t, s, hard });
+      if (s.status === "searching") {
+        if (mins(s.asked) >= (ride ? 3 : 5)) add("none", "No driver yet, waiting " + forMin(mins(s.asked)), mins(s.asked) >= 8);
+        continue;
+      }
+      if (!s.pos_at || mins(s.pos_at) >= 4) add("sig", "No signal from " + d + (s.pos_at ? " for " + forMin(mins(s.pos_at)) : ""), s.picked);
+      if (s.arrived) mins(s.arrived) >= 15 && add("end", d + " arrived " + forMin(mins(s.arrived)) + " ago and has not ended the trip");
+      else if (s.picked) mins(s.picked) > Math.max(30, s.km * 5) && add("slow", "On the way for " + forMin(mins(s.picked)) + " on a " + (+s.km).toFixed(1) + " km trip", ride);
+      else if (s.at_pickup) mins(s.at_pickup) >= 20 && add("wait", d + " has waited at the pickup for " + forMin(mins(s.at_pickup)));
+      else if (mins(s.took) >= 30) add("late", d + " accepted " + forMin(mins(s.took)) + " ago and is not at the pickup yet");
+    }
+    for (const o of data.orders) if (o.dispute === "open") out.push({ key: o.id + "bad", t: "Problem reported", s: { id: o.id, kind: o.kind, from: o.from, to: o.to }, hard: true });
+    for (const g of L_.low) out.push({ key: g.stop + g.by, low: g, t: g.stars + (g.stars === 1 ? " star for " : " stars for ") + g.who });
+    return out.sort((a, b) => !!b.hard - !!a.hard);
+  }
+  async function loadLive() {
+    L_ = await rpc("dl_boss_live", {}, true);
+    const a = alarms(), fresh = known && a.filter((x) => !known.has(x.key));
+    known = new Set(a.map((x) => x.key));
+    if (fresh && fresh.length) {
+      ping();
+      const x = fresh[0];
+      if (!/bad$/.test(x.key)) toast(x.t, { icon: x.low ? "star" : "triangle-alert", sub: x.low ? "" : x.s.from + " to " + x.s.to, ms: 8e3, act: { label: "See", on: () => x.low ? lowRating(x.low) : openOrder(x.s.id) } });
+    }
+  }
+  const lowRating = (g) => {
+    const m = el("div"), d = openDialog(g.stars + (g.stars === 1 ? " star for " : " stars for ") + g.who, el("div", { class: "db stack" }, starRow(g.stars), el("p", { class: "hint" }, "From the " + (g.by === "customer" ? "customer" : "driver") + ", " + when(g.at)), g.tags.length > 0 && el("p", {}, el("b", {}, g.tags.join(", "))), g.note && el("p", {}, "“" + g.note + "”"), el("button", { type: "button", onclick: () => openOrder(g.stop) }, "Open the trip record"), g.phone && el("a", { class: "btn", href: "tel:+" + g.phone }, ic("phone"), "Call " + g.who), m), el("div", { class: "foot" }, el("button", { class: "primary", type: "button", onclick: () => rpc("dl_boss_rating", { stop: g.stop, by_: g.by }, true).then(() => {
+      d.close();
+      P.now();
+    }).catch((e) => m.replaceChildren(el("p", { class: "msg bad" }, e.message))) }, "I have dealt with this")));
+  };
+  const tile = (v, t, sub, cls) => el("div", { class: "tile " + (cls || "") }, el("b", { class: "num" }, v), el("span", {}, t), sub && el("small", {}, sub));
+  const took = (s) => s == null ? "–" : s < 90 ? s + " sec" : Math.round(s / 60) + " min";
+  function liveBox(al, row, O) {
+    if (!L_) return el("p", { class: "row hint" }, el("span", { class: "spin" }), "Loading…");
+    const R = data.riders.filter((r) => r.online), busy = R.filter((r) => r.busy).length, wait = L_.active.filter((s) => s.status === "searching").length, t = L_.today, y = L_.same_time, step = (s) => s.status === "searching" ? "Finding a driver, " + forMin(mins(s.asked)) : s.arrived ? "At the drop-off" : s.picked ? "On the way" + (s.eta ? ", about " + fmtT(Math.max(60, s.eta)) + " left" : "") : s.at_pickup ? "At the pickup, " + forMin(mins(s.at_pickup)) : "Going to the pickup";
+    return el(
+      "div",
+      { class: "stack" },
+      el("div", { class: "row nowrap" }, el("h1", { class: "grow" }, "Live"), el("span", { class: "livedot" }, el("i", {}), "Updates by itself")),
+      el("div", { class: "tiles" }, tile(String(L_.active.length - wait), "on a trip"), tile(String(wait), "waiting for a driver", "", wait ? "hot" : ""), tile(String(R.length), "drivers online", R.length - busy + " free, " + busy + " busy")),
+      el("h2", {}, "Needs attention"),
+      al.length ? el("div", { class: "list" }, al.map((x) => el("button", { class: "item" + (x.hard ? " hot" : ""), type: "button", onclick: () => x.low ? lowRating(x.low) : openOrder(x.s.id) }, el("span", { class: "row nowrap", style: "width:100%" }, el("span", { class: "warn_" }, ic(x.low ? "star" : "triangle-alert")), el("b", { class: "grow" }, x.t)), el("span", { class: "hint cut", style: "max-width:100%" }, x.low ? x.low.tags.join(", ") || x.low.note || "No reason given" : (x.s.kind === "ride" ? "Ride: " : "Package: ") + x.s.from + " to " + x.s.to)))) : el("p", { class: "msg ok" }, "Nothing right now. New alerts appear here with a sound."),
+      el("h2", {}, "In progress"),
+      L_.active.length ? el("div", { class: "list" }, L_.active.map((s) => el("button", { class: "item", type: "button", onclick: () => openOrder(s.id) }, el("b", { class: "cut", style: "max-width:100%" }, (s.kind === "ride" ? "Ride: " : "Package: ") + s.from + " to " + s.to), el("span", { class: "eta" }, step(s)), el("span", { class: "hint num" }, [s.rider, money(+s.fee)].filter(Boolean).join(", "))))) : el("p", { class: "hint" }, "No trips at the moment."),
+      el("h2", {}, "Today"),
+      el("div", { class: "tiles" }, tile(money(+t.fees), "fares", "Yesterday by now: " + money(+y.fees), "two2"), tile(String(t.done), "finished", "Yesterday by now: " + y.done), tile(String(t.asked), "requests", "Yesterday by now: " + y.asked), tile(String(t.lost), "cancelled or failed"), tile(took(L_.accept), "until a driver accepts"), tile(String(L_.people), "new people", L_.customers + " customers in all")),
+      el("h2", {}, "Latest activity"),
+      L_.feed.length ? el("ul", { class: "feed" }, L_.feed.slice(0, feedN).map((f) => el("li", {}, el("time", { class: "num" }, clock(f.at)), el("button", { type: "button", onclick: () => openOrder(f.stop) }, el("span", {}, f.b), el("small", { class: "cut" }, [f.rider, "to " + f.to].filter(Boolean).join(", ")))))) : el("p", { class: "hint" }, "Nothing in the last 24 hours."),
+      L_.feed.length > feedN && el("button", { class: "quiet", type: "button", onclick: () => {
+        feedN = 25;
+        draw();
+      } }, "Show more")
+    );
+  }
+  let repNode = null;
+  function reportsBox() {
+    if (repNode) {
+      repNode.again();
+      return repNode.box;
+    }
+    const diff = (a, b, good = 1) => {
+      if (b == null || a == null || !+b) return null;
+      const p = Math.round((a - b) / b * 100);
+      return el("small", { class: p * good > 0 ? "up" : p ? "down" : "" }, p ? (p > 0 ? "▲ " : "▼ ") + Math.abs(p) + "%" : "Same");
+    };
+    const t2 = (v, t, d, sub) => {
+      const n = tile(v, t, sub);
+      d && n.append(d);
+      return n;
+    };
+    const rank = (title, l, f) => l.length > 0 && el("div", {}, el("h3", { style: "margin-bottom:6px" }, title), el("table", { class: "tab_ num" }, l.map(f)));
+    const show = (k, r, open, day) => {
+      const t = r.tot, p = r.prev, H = Object.fromEntries(r.hours.map((x) => [+x.k, x.n])), best = Object.entries(H).sort((a, b) => b[1] - a[1])[0];
+      return [
+        el("p", { class: "hint" }, "Compared with " + (r.open ? "the same part of " : "") + "the " + k + " before."),
+        el("div", { class: "row", style: "align-items:baseline" }, el("p", { class: "disp num big2" }, money(+t.fees)), el("span", { class: "tile bare" }, el("span", {}, "fares"), diff(+t.fees, +p.fees))),
+        el("div", { class: "tiles" }, t2(String(t.done), "finished trips", diff(t.done, p.done)), t2(String(t.asked), "requests", diff(t.asked, p.asked)), t2(String(t.rides), "rides", diff(t.rides, p.rides)), t2(String(t.packs), "packages", diff(t.packs, p.packs)), t2(String(t.people), "new people", diff(t.people, p.people))),
+        bars(k, r, open),
+        el("h2", {}, "Service"),
+        el("div", { class: "tiles" }, t2(t.asked ? Math.round(t.none / t.asked * 100) + "%" : "–", "found no driver", null, t.none + " of " + t.asked), t2(String(t.cancelled), "cancelled", diff(t.cancelled, p.cancelled, -1)), t2(String(t.failed), "failed", diff(t.failed, p.failed, -1)), t2(took(t.accept), "until a driver accepts"), t2(t.stars ? "★ " + (+t.stars).toFixed(1) : "–", "driver rating", null, t.rated + (t.rated === 1 ? " rating" : " ratings")), t2(best ? best[0] + ":00" : "–", "busiest hour", null, best ? best[1] + (best[1] === 1 ? " request" : " requests") : "")),
+        t.done > 0 && el("p", {}, "Customers paid drivers " + money(+t.cash) + " in cash and " + money(+t.momo) + " by MoMo, over " + (+t.km).toFixed(1) + " km. Dropin takes no share of this yet."),
+        r.drivers.length > 0 && el("div", {}, el("h3", { style: "margin-bottom:6px" }, "Drivers"), el("table", { class: "tab_ num" }, el("tr", {}, el("th", {}, "Name"), el("th", {}, "Trips"), el("th", {}, "Fares"), el("th", {}, "Stars")), r.drivers.map((d) => el("tr", {}, el("td", {}, el("button", { class: "link_", type: "button", onclick: () => driverRecord(d) }, d.name || "No name")), el("td", {}, String(d.n)), el("td", {}, money(+d.fees)), el("td", {}, d.stars ? (+d.stars.avg).toFixed(1) : "–"))))),
+        rank("Vendors", r.vendors, (v) => el("tr", {}, el("td", {}, v.name), el("td", {}, v.n + (v.n === 1 ? " delivery" : " deliveries")))),
+        rank("Why trips were cancelled or failed", r.reasons, (v) => el("tr", {}, el("td", {}, v.name), el("td", {}, String(v.n)))),
+        t.asked > 0 && el("button", { type: "button", onclick: (e) => sheet(k, day, r, e.currentTarget) }, ic("download"), "Download for Excel")
+      ];
+    };
+    const node = period((span, day) => rpc("dl_boss_report", { span, day }, true), show, "week");
+    repNode = { again: node.again, box: el("div", { class: "stack" }, el("h1", {}, "Reports"), node) };
+    return repNode.box;
+  }
+  async function sheet(k, day, r, b) {
+    b.disabled = true;
+    try {
+      const l = await rpc("dl_boss_rows", { span: k, day }, true), q = (v) => {
+        v = v == null ? "" : String(v);
+        if (/^[=+\-@\t]/.test(v) && isNaN(+v)) v = "'" + v;
+        return '"' + v.replace(/"/g, '""') + '"';
+      }, csv = "\ufeff" + [["Requested", "Type", "Result", "From", "To", "Km", "Fare GHS", "Waiting GHS", "Driver received GHS", "Paid by", "Driver", "Vehicle", "Stars", "Reason"], ...l].map((x) => x.map(q).join(",")).join("\r\n"), name = "dropin-" + k + "-" + day + ".csv", f = new File([csv], name, { type: "text/csv" });
+      if (matchMedia("(pointer:coarse)").matches && navigator.canShare && navigator.canShare({ files: [f] })) await navigator.share({ files: [f] }).catch(() => {
+      });
+      else {
+        const a = el("a", { href: URL.createObjectURL(f), download: name });
+        document.body.append(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(a.href), 1e4);
+      }
+    } catch (e) {
+      toast(e.message, { kind: "bad" });
+    }
+    b.disabled = false;
+  }
+  async function driverRecord(r) {
+    const box = el("div", { class: "stack" }, el("p", { class: "row hint" }, el("span", { class: "spin" }), "Loading…"));
+    openDialog(r.name || "Driver", el("div", { class: "db" }, box), "", "tall");
+    try {
+      const x = await rpc("dl_boss_driver", { who: r.id }, true), m = x.month;
+      box.replaceChildren(...[x.stars ? el("div", { class: "split" }, el("div", {}, el("p", { class: "disp num big2" }, (+x.stars.avg).toFixed(1)), starRow(Math.round(x.stars.avg)), el("p", { class: "hint" }, x.stars.n + (x.stars.n === 1 ? " rating" : " ratings"))), el("div", { class: "grow" }, [5, 4, 3, 2, 1].map((n) => el("div", { class: "sp1 num", role: "img", "aria-label": (x.split[n] || 0) + " people gave " + n + " stars" }, String(n), el("i", {}, el("u", { style: "width:" + (x.split[n] || 0) / x.stars.n * 100 + "%" })), String(x.split[n] || 0))))) : el("p", { class: "hint" }, "No ratings yet."), el("h2", {}, "Last 30 days"), el("div", { class: "tiles" }, tile(String(m.n), "finished trips"), tile(money(+m.fees), "received", "", "two2"), tile((+m.km).toFixed(0) + " km", "with customers"), tile(String(x.gave_up), "gave up after accepting"), tile(String(m.failed), "stopped or not delivered")), x.list.length > 0 && el("h2", {}, "What customers said"), x.list.length > 0 && el("div", { class: "list" }, x.list.map((g) => el("button", { class: "item", type: "button", onclick: () => openOrder(g.stop) }, el("span", { class: "row", style: "width:100%" }, starRow(g.stars), el("span", { class: "hint" }, when(g.at))), g.tags.length > 0 && el("b", {}, g.tags.join(", ")), g.note && el("span", {}, "“" + g.note + "”"))))].filter(Boolean));
+    } catch (e) {
+      box.replaceChildren(el("p", { class: "msg bad" }, e.message));
+    }
   }
   async function loadShops() {
     try {
@@ -413,6 +543,9 @@ async function office() {
     if (P && !sh.root.isConnected) return P.end();
     try {
       data = await rpc("dl_boss_load", {}, true);
+      if (tab === "live" || !L_ || Date.now() - new Date(L_.now) > 25e3) await loadLive().catch((e) => {
+        if (!L_) throw e;
+      });
       news();
       draw();
     } catch (e) {

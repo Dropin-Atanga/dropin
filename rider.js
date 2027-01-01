@@ -547,9 +547,25 @@ async function ride(token, mine) {
       aim();
     }, 200);
   }
+  function rateCust(s) {
+    const x = get(s.id) || s;
+    if (x.rated || S.q.length || stage !== "idle") return;
+    const n = (s.from_name || "the customer").split(" ")[0];
+    rateBox({ title: "How was " + n + "?", hint: n + " only sees an average. The Dropin office can read what you write.", good: ["Polite", "Ready on time", "Clear directions", "Paid at once"], bad: ["Rude", "Kept me waiting", "Wrong place on the map", "Problem with payment", ...s.kind === "ride" ? ["Too many people"] : ["Did not say what was inside"]], send: (v) => rpc("dl_rider_rate", { token, stop: s.id, ...v }) });
+  }
+  function earnings() {
+    const one = (k, v) => el("div", {}, el("b", {}, v), el("span", { class: "hint" }, k));
+    openDialog("Your earnings", el("div", { class: "db" }, period((span, day) => rpc("dl_rider_earnings", { span, day }, true), (k, x, open) => [
+      el("div", {}, el("p", { class: "disp num big2" }, money(+x.sum)), el("p", { class: "hint" }, x.n + (x.n === 1 ? " trip" : " trips") + ": " + x.rides + (x.rides === 1 ? " ride, " : " rides, ") + x.packs + (x.packs === 1 ? " package" : " packages"))),
+      bars(k, x, open),
+      x.n > 0 && el("div", { class: "figs num two_" }, one("in cash", money(+x.cash)), one("by MoMo", money(+x.momo)), one("a trip, on average", money(x.sum / x.n)), one("driven with customers", (+x.km).toFixed(1) + " km"), +x.wait > 0 && one("of it for waiting", money(+x.wait)), +x.items > 0 && one("collected for items, not yours", money(+x.items))),
+      x.stars && el("p", { class: "pack" }, el("span", { class: "post" }, ic("star")), el("b", {}, (+x.stars.avg).toFixed(1) + " of 5"), el("span", { class: "hint" }, "from " + x.stars.n + (x.stars.n === 1 ? " rating" : " ratings"))),
+      x.trips && x.trips.length > 0 && el("div", {}, el("h3", { style: "margin-bottom:8px" }, "Trips"), el("div", { class: "list" }, x.trips.map((t) => el("div", { class: "item slim" }, el("div", { class: "row nowrap", style: "width:100%" }, el("b", { class: "cut grow" }, (t.kind === "ride" ? "Ride to " : "Package to ") + t.to), el("b", { class: "num" }, money(+t.sum))), el("span", { class: "hint cut" }, (k === "day" ? "" : dSay(t.at.slice(0, 10), { weekday: "short", day: "numeric", month: "short" }) + ", ") + clock(t.at) + ", " + (+t.km).toFixed(1) + " km, " + byHow(t.how))))))
+    ])), "", "tall");
+  }
   function finished(s, ok) {
     const ride_ = s.kind === "ride";
-    if (ok) say_(ride_ ? "Trip finished" : "Delivered");
+    if (ok) say_(ride_ ? "Trip finished" : "Delivered"), setTimeout(() => rateCust(s), 1500);
     leg(ok ? ride_ ? "Trip finished" : "Delivered" : ride_ ? "Trip stopped" : "Not delivered", ok ? "ok" : "warn", ok ? "You can accept a new request." : ride_ ? "The office can see the reason." : "Take the package back to " + s.from_place + " and call " + (s.from_name || "the sender") + ".", ok || ride_ ? null : [{ label: "Call " + (s.from_name || "the sender"), icon: "phone", primary: true, href: "tel:+" + s.from_phone }, { label: "Close", quiet: true }]);
   }
   function momoForm() {
@@ -974,6 +990,7 @@ async function ride(token, mine) {
         getApp.button(),
         (alerts.state() === "off" || alerts.state() === "install") && alerts.row(),
         el("div", { class: "figs num" }, el("div", {}, el("b", {}, String(d.n)), el("span", { class: "hint" }, "finished today")), el("div", {}, el("b", {}, money(+d.fees)), el("span", { class: "hint" }, "fees")), el("div", {}, el("b", {}, money(+d.items)), el("span", { class: "hint" }, "for items"))),
+        el("button", { class: "hit", type: "button", onclick: earnings }, el("span", { class: "hi" }, ic("wallet")), el("span", { class: "grow" }, el("b", { class: "cut" }, "Your earnings"), el("span", { class: "hint cut" }, "By day, week, month and year")), ic("chevron-right")),
         ((o) => el("div", { class: "pack" + (!o || o.state === "fix" || expired(o) ? " hot" : "") }, el("span", { class: "post" }, ic("camera")), el("div", {}, el("b", { class: "cut" }, "Your photos and vehicle"), el("span", { class: "hint" }, !o ? "The office now needs photos of you and your vehicle." : expired(o) ? "Your licence has expired. Send the new one." : { sent: "The office is checking. Up to 48 hours.", ok: "Checked: " + o.colour.toLowerCase() + " " + o.make + ", " + o.plate, fix: "Change needed: " + o.note }[o.state])), el("button", { class: o && o.state !== "fix" ? "quiet" : "", type: "button", onclick: vehicleForm }, !o ? "Add" : o.state === "fix" ? "Fix" : "Change")))(mine == null ? void 0 : mine.docs),
         data.ride && el("div", { class: "pack" }, el("span", { class: "post" }, ic("user")), el("div", {}, el("b", { class: "cut" }, "Carry passengers"), el("span", { class: "hint" }, { pending: "Waiting for the office to approve you, plate " + data.ride.plate, ok: "Approved, plate " + data.ride.plate, off: "Paused by the office" }[data.ride.state] || "Earn from rides too.")), data.ride.state !== "off" && el("button", { class: "quiet", type: "button", onclick: plateForm }, data.ride.state ? "Details" : "Apply")),
         el("div", { class: "pack" }, el("span", { class: "post" }, ic("phone")), el("div", {}, el("b", { class: "cut" }, data.momo ? "MoMo " + local0(data.momo.no) : "Receive MoMo payments"), el("span", { class: "hint" }, data.momo ? data.momo.net + ", " + data.momo.name : "Add your number so customers can pay you.")), el("button", { class: "quiet", type: "button", onclick: momoForm }, data.momo ? "Change" : "Add")),
@@ -998,7 +1015,7 @@ async function ride(token, mine) {
       } });
       B(
         prog(2, true),
-        el("div", { class: "row nowrap" }, custFace(s), el("div", { class: "grow" }, el("p", { class: "hint" }, "At the pickup point"), el("h1", {}, "Pick up " + t.who))),
+        el("div", { class: "row nowrap" }, custFace(s), el("div", { class: "grow" }, el("p", { class: "hint" }, "At the pickup point" + (s.stars ? ", customer " + starText(s.stars) : "")), el("h1", {}, "Pick up " + t.who))),
         waitBox(s.at_pickup, s.pick_m <= 150),
         t.hint && el("p", { style: "font-size:18px" }, t.hint),
         stopAsk(s),
@@ -1048,7 +1065,7 @@ async function ride(token, mine) {
       const w = where(), gate = stage === "gate", t = T(s);
       B(
         prog(gate ? 4 : t.drop ? 3 : 1, t.ride),
-        el("div", { class: "goal" }, !gate && custFace(s), el("div", { class: "grow" }, el("p", { class: "hint" }, gate ? "At the drop-off" : t.ride ? t.drop ? "Take " + t.who + " to" : "Pick up " + t.who : t.drop ? "Deliver to " + t.who : t.shop ? "Pick up from the shop" : "Pick up from " + t.who), el("h2", {}, gate ? t.who : t.place), t.via && el("p", { class: "hint" }, "Extra stop, then " + s.place)), !gate && el("div", { style: "text-align:right" }, el("div", { class: "disp num left-m" }, w ? fmtD(w.m) : "…"), el("div", { class: "hint num left-s" }, w && w.s != null ? "about " + fmtT(Math.max(60, w.s)) : ""))),
+        el("div", { class: "goal" }, !gate && custFace(s), el("div", { class: "grow" }, el("p", { class: "hint" }, gate ? "At the drop-off" : t.ride ? t.drop ? "Take " + t.who + " to" : "Pick up " + t.who + (s.stars ? " " + starText(s.stars) : "") : t.drop ? "Deliver to " + t.who : t.shop ? "Pick up from the shop" : "Pick up from " + t.who), el("h2", {}, gate ? t.who : t.place), t.via && el("p", { class: "hint" }, "Extra stop, then " + s.place)), !gate && el("div", { style: "text-align:right" }, el("div", { class: "disp num left-m" }, w ? fmtD(w.m) : "…"), el("div", { class: "hint num left-s" }, w && w.s != null ? "about " + fmtT(Math.max(60, w.s)) : ""))),
         !gate && endAsk(s),
         !gate && stopAsk(s),
         t.hint && el("p", { style: "font-size:18px" }, t.hint),

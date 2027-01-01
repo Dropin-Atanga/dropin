@@ -640,6 +640,20 @@ async function track(token) {
       } }, "Copy number")) : el("p", { class: "hint" }, "Ask " + who() + " for their MoMo number.") : el("p", { class: "hint" }, R() ? "The driver's MoMo number shows here when you arrive. Do not send money before that." : "The rider's MoMo number shows here when they are with you. Do not send money before that.") : el("p", { class: "hint" }, now ? "Give the money to " + who() + "." : R() ? "Have the money ready when you arrive." : "Have the money ready when the rider comes.")
     );
   };
+  const canRate = () => me() && data.rider && data.stop.status === "done" && !data.rated && Date.now() - new Date(data.stop.closed) < 6048e5;
+  let rating = null;
+  const rate = (stars) => {
+    if (!canRate() || rating) return;
+    const car = data.vehicle === "car";
+    rating = rateBox({ stars, title: "How was " + who() + "?", hint: who() + " only sees an average. The Dropin office can read what you write.", good: R() ? ["Safe driving", "Polite", "On time", car ? "Clean car" : "Gave me a helmet"] : ["Careful with the package", "Polite", "Fast"], bad: R() ? ["Unsafe driving", "Rude", "Late", "Asked for more money", "Different driver or vehicle", ...car ? ["Dirty car"] : ["No helmet"]] : ["Damaged package", "Rude", "Late", "Asked for more money", "Different rider"], send: async (x) => {
+      await rpc("dl_rate", { token, ...x }, true);
+      data.rated = x.stars;
+      sig = "";
+      draw();
+    } });
+    rating.addEventListener("close", () => rating = null);
+  };
+  const rateCard = () => data.rated ? me() && el("div", { class: "row rated" }, el("span", {}, "You gave " + who()), starRow(data.rated)) : canRate() && el("div", { class: "ratecard" }, el("b", {}, "How was " + who() + "?"), starPick(0, rate));
   let framed = null;
   const up = () => {
     sh.set(0.62);
@@ -711,6 +725,7 @@ async function track(token) {
         }
         if (pd && !o.pd && g < 4) toast(who() + " confirmed your payment", { kind: "ok", icon: "check" });
         if (g === 4 && o.g < 4) {
+          setTimeout(() => rate(), 1800);
           note("Trip finished. Check that you have all your things.", { icon: "check" });
           up();
         }
@@ -741,6 +756,7 @@ async function track(token) {
       }
       if (g === 4 && o.g < 4) {
         dropPop();
+        if (s.code_ok) setTimeout(() => rate(), 1800);
         s.code_ok ? note("Delivered. The code was correct.", { icon: "check" }) : popup({ buzz: 1, title: "Did the package arrive?", text: "The rider marked it delivered without the code.", actions: [{ label: "It did not arrive", primary: true, on: problem }, { label: "Yes, it arrived" }] });
       }
       if (s.dispute === "settled" && o.d === "open") note("The office settled your problem", { icon: "shield-check", act: { label: "Read", on: openChat } });
@@ -774,7 +790,7 @@ async function track(token) {
       big = rideBig();
       small = rideSmall();
     }
-    const k = JSON.stringify([big, small, data.plate, g, s.code, s.dispute, data.rider_phone, off, un, data.photos.length, data.look, JSON.stringify(data.proof), stale, s.status, s.pay_how, s.paid, data.momo, s.at_pickup, s.got, s.share, s.wait_fee, s.via, s.ask, s.end_ask, s.fee, alerts.state()]);
+    const k = JSON.stringify([big, small, data.plate, g, s.code, s.dispute, data.rider_phone, off, un, data.photos.length, data.look, JSON.stringify(data.proof), stale, s.status, s.pay_how, s.paid, data.momo, s.at_pickup, s.got, s.share, s.wait_fee, s.via, s.ask, s.end_ask, s.fee, alerts.state(), data.rated, data.stars]);
     if (k === sig) return;
     const old = hero.dataset.g;
     sig = k;
@@ -794,10 +810,11 @@ async function track(token) {
       s.dispute === "open" && el("p", { class: "msg" }, "Your problem is reported. The office is checking it."),
       !dead && !shut && (me() || !R() && alerts.state() === "off") && alerts.row(token, true),
       g === 0 && s.old && me() && !dead && el("button", { class: "primary big1", type: "button", onclick: () => rpc("dl_customer_act", { token, act: "again" }, true).then(() => P.now()).catch((e) => toast(e.message, { kind: "bad" })) }, "Try again"),
-      data.rider && !shut && el("div", { class: "drv" }, !(R() && me() && g === 1) && faceOf(token, data.proof, data.rider), el("div", { class: "grow" }, el("b", { class: "cut", style: "font-size:18px" }, data.rider), el("span", { class: "hint cut" }, data.look && (g > 1 || !me()) ? data.look + ", " + vehName(data.vehicle, data.kind).toLowerCase() : vehName(data.vehicle, data.kind)), data.plate && (g > 1 || !me() || !R()) && el("div", { style: "margin-top:8px" }, plate_(data.plate))), chat && el("button", { class: "round", type: "button", "aria-label": "Chat" + (un ? ", " + un + " new" : ""), onclick: openChat, style: "position:relative" }, ic("message-circle"), un > 0 && el("span", { class: "badge", style: "position:absolute;top:-6px;right:-6px" }, String(un))), data.rider_phone && (!R() || me()) && el("button", { class: "round", type: "button", "aria-label": "Call " + who(), onclick: dial }, ic("phone"))),
+      data.rider && !shut && el("div", { class: "drv" }, !(R() && me() && g === 1) && faceOf(token, data.proof, data.rider), el("div", { class: "grow" }, el("b", { class: "cut", style: "font-size:18px" }, data.rider), data.stars && el("span", { class: "hint cut" }, starText(data.stars)), el("span", { class: "hint cut" }, data.look && (g > 1 || !me()) ? data.look + ", " + vehName(data.vehicle, data.kind).toLowerCase() : vehName(data.vehicle, data.kind)), data.plate && (g > 1 || !me() || !R()) && el("div", { style: "margin-top:8px" }, plate_(data.plate))), chat && el("button", { class: "round", type: "button", "aria-label": "Chat" + (un ? ", " + un + " new" : ""), onclick: openChat, style: "position:relative" }, ic("message-circle"), un > 0 && el("span", { class: "badge", style: "position:absolute;top:-6px;right:-6px" }, String(un))), data.rider_phone && (!R() || me()) && el("button", { class: "round", type: "button", "aria-label": "Call " + who(), onclick: dial }, ic("phone"))),
       g === 0 && can && el("button", { class: "danger", type: "button", onclick: cancel }, R() ? "Cancel ride" : "Cancel delivery"),
       R() && me() && !dead && g === 1 && (data.plate || s.code) && idCard(),
       !R() && me() && !dead && g === 1 && s.at_pickup && !s.got && waitBox(s.at_pickup, s.pick_m <= 150 && "pack"),
+      rateCard(),
       ...asks(),
       payCard(),
       !R() && s.code && !dead && (!me() || g > 0) && codeBox(),
