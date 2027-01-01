@@ -3911,6 +3911,7 @@ function accountForm(role, done) {
       }
       const u = (await c.auth.getSession()).data.session.user.user_metadata || {};
       const me = await joinAs(role, name.i.value.trim(), phoneIntl(phone.i.value), u);
+      hello.mark();
       done(me.me);
     } catch (e2) {
       say(e2.message || "That did not work. Try again.", "bad");
@@ -3933,6 +3934,7 @@ async function begin(boot) {
     if (!s) throw new Error("Sign-in did not finish. Try again.");
     const u = s.user.user_metadata || {};
     await joinAs(role, "", "", u);
+    hello.mark();
     ok = true;
   } catch (e) {
     why = e.message;
@@ -3942,7 +3944,7 @@ async function begin(boot) {
   history.replaceState(null, "", pageUrl() + (back.h || ""));
   auth.back = ok ? back.go : "";
   await boot();
-  ok ? toast("You are signed in", { kind: "ok" }) : toast(why, { kind: "bad", ms: 7e3 });
+  ok || toast(why, { kind: "bad", ms: 7e3 });
   setTimeout(() => auth.busy = false, 800);
 }
 async function joinAs(role, name, phone, u) {
@@ -4252,6 +4254,200 @@ const alerts = {
     } }, "Turn off")));
   }
 };
+/* the Get app button. It is there only while this browser can still add Dropin to the Home Screen */
+const getApp = {
+  ask: null,
+  views: /* @__PURE__ */ new Set(),
+  key: () => alerts.page() === "rider" ? "rider" : "customer",
+  got(v) {
+    store.set("got", { ...store.get("got", {}), [this.key()]: v });
+    this.draw();
+  },
+  show() {
+    return !NATIVE && !alerts.home() && !store.get("got", {})[this.key()];
+  },
+  draw() {
+    for (const v of this.views) v.isConnected || !v.seen ? v.hidden = !this.show() : this.views.delete(v);
+  },
+  async tap() {
+    if (!this.ask) return location.assign(appUrl(this.key() === "rider" ? "get/driver/" : "get/"));
+    const e = this.ask;
+    this.ask = null;
+    e.prompt();
+    if ((await e.userChoice).outcome === "accepted") this.got(true);
+  },
+  button(cls) {
+    const b = el("button", { class: cls || "", type: "button", onclick: () => this.tap() }, ic("square-plus"), "Get app", cls === "row1" && ic("chevron-right"));
+    b.hidden = !this.show();
+    setTimeout(() => b.seen = true, 1e3);
+    this.views.add(b);
+    return b;
+  }
+};
+/* Android says so itself: this comes only when Dropin is not on the phone, also after someone removes it */
+addEventListener("beforeinstallprompt", (e) => {
+  e.preventDefault();
+  getApp.ask = e;
+  getApp.got(false);
+});
+addEventListener("appinstalled", () => getApp.got(true));
+if (!NATIVE && navigator.getInstalledRelatedApps) navigator.getInstalledRelatedApps().then((l) => {
+  if (l.some((x) => x.id ? new URL(x.id, location.origin).pathname === (getApp.key() === "rider" ? "/rider/" : "/") : true)) getApp.got(true);
+}).catch(() => {
+});
+/* the greeting, the walkthrough for new people, and the separate one about Get app */
+const hello = {
+  async user() {
+    try {
+      const s = (await (await auth.client()).auth.getSession()).data.session;
+      return s && s.user || null;
+    } catch (e) {
+      return null;
+    }
+  },
+  photo(u) {
+    const m = u && u.user_metadata || {}, p = m.avatar_url || m.picture || "";
+    return /^https:\/\//.test(p) ? p : "";
+  },
+  /* the person's own picture, or the first letter of their name */
+  face(u, name, cls) {
+    const letter = (name || "?").charAt(0).toUpperCase(), box = el("div", { class: "face " + (cls || "") }, letter), p = this.photo(u);
+    if (p) {
+      const i = new Image();
+      i.alt = "";
+      i.referrerPolicy = "no-referrer";
+      i.onload = () => box.replaceChildren(i);
+      i.src = p;
+    }
+    return box;
+  },
+  first: (n) => (n || "").trim().split(/\s+/)[0] || "",
+  /* remembers that somebody just signed in, so the next screen can greet them */
+  mark() {
+    store.set("hi", Date.now());
+  },
+  card(u, name, fresh) {
+    const n = this.first(name), c = el("div", { class: "greet", role: "status" }, this.face(u, name), el("div", { class: "grow" }, el("b", { class: "cut" }, (fresh ? "Welcome to Dropin" : "Welcome back") + (n ? ", " + n : "")), el("span", { class: "hint" }, alerts.page() === "rider" ? document.querySelector(".goline") ? "Ready when you are." : "Good to see you." : alerts.page() === "office" ? "Here is what is happening." : "Where are you going today?")));
+    document.body.append(c);
+    setTimeout(() => c.classList.add("bye"), 3800);
+    setTimeout(() => c.remove(), 4300);
+  },
+  seen: (u, k) => !!(u.user_metadata && u.user_metadata["tour_" + k]) || !!store.get("tour", {})[u.id + k],
+  learnt(u, k) {
+    store.set("tour", { ...store.get("tour", {}), [u.id + k]: 1 });
+    auth.client().then((c) => c.auth.updateUser({ data: { ["tour_" + k]: true } })).catch(() => {
+    });
+  },
+  /* called when a page is ready. ready() is false while something more important is on the screen */
+  async run(role, me, ready) {
+    if (this.going || !store.has(authKey())) return;
+    this.going = true;
+    try {
+      const u = await this.user();
+      if (!u) return;
+      const name = me && me.name || (u.user_metadata || {}).full_name || (u.user_metadata || {}).name || "", just = Date.now() - store.get("hi", 0) < 6e5, day = (/* @__PURE__ */ new Date()).toDateString(), age = Date.now() - new Date(u.created_at);
+      if (document.querySelector("dialog[open]") || ready && !ready()) return;
+      const teach = role && !this.seen(u, role) && (role === "rider" || age < 6048e5);
+      if (teach) {
+        store.set("hi", 0);
+        store.set("day", day);
+        const end = await tour(role, u, name);
+        this.learnt(u, role);
+        /* finished: show Get app now. Skipped: leave them alone and show it the next time they open Dropin */
+        store.set("getTour", { ...store.get("getTour", {}), [getApp.key()]: "later" });
+        if (end === "done") this.offer();
+        return;
+      }
+      if (just || store.get("day", "") !== day) {
+        store.set("hi", 0);
+        store.set("day", day);
+        this.card(u, name, just && age < 6e5);
+      }
+      if (role && store.get("getTour", {})[getApp.key()] === "later") setTimeout(() => !document.querySelector("dialog[open]") && (!ready || ready()) && this.offer(), 4600);
+    } finally {
+      this.going = false;
+    }
+  },
+  /* waits for the page to settle, then greets or teaches */
+  when(role, me, ready) {
+    let n = 0;
+    const t = setInterval(() => {
+      if (++n > 25) return clearInterval(t);
+      if (document.querySelector("dialog[open]") || !ready()) return;
+      clearInterval(t);
+      this.run(role, me, ready);
+    }, 600);
+  },
+  /* the Get app walkthrough. It has its own memory, so skipping the first one does not lose it */
+  offer() {
+    store.set("getTour", { ...store.get("getTour", {}), [getApp.key()]: "shown" });
+    if (!getApp.show()) return;
+    const rider = getApp.key() === "rider", d = openDialog("Get the app", el("div", { class: "db stack" }, el("p", {}, rider ? "Keep Dropin on your Home Screen, so requests can reach you when your phone is locked." : "Keep Dropin on your Home Screen, so you know when your driver arrives."), el("ol", { class: "steps1" }, el("li", {}, "Add Dropin to your Home Screen"), el("li", {}, "Open it from the new icon and sign in"), el("li", {}, "Turn on notifications")), el("button", { class: "primary", type: "button", onclick: () => {
+      d.close();
+      getApp.tap();
+    } }, "Show me how"), el("button", { class: "quiet", type: "button", onclick: () => d.close() }, "Not now")));
+  }
+};
+const TOURS = {
+  customer: [
+    { t: "Welcome to Dropin", b: "See how it works in less than a minute." },
+    { t: "Ride or package", b: "Ride takes you there. Package sends something for you.", at: '[aria-label="What do you need"]' },
+    { t: "Where from, where to", b: "Set both places. You see the price before you request.", at: ".ab" },
+    { t: "Check before you get on", b: "Match the driver's face and number plate with the app. Give your code only to that driver.", art: "bike" },
+    { t: "Follow every trip", b: "Track, chat, call or cancel under Activity.", at: '.nav[aria-label="Main"] button:nth-child(2)' },
+    { t: "See this again", b: "Open Account and tap How Dropin works.", at: '.nav[aria-label="Main"] button:nth-child(3)' }
+  ],
+  rider: [
+    { t: "Welcome to Dropin", b: "See how trips work in less than a minute." },
+    { t: "Go online", b: "Requests near you show here. Tap one to see the price and accept it.", at: ".goline" },
+    { t: "Ask for the code", b: "Passengers give you a code to start the ride. For packages, the person receiving gives it at the drop-off.", art: "bike" },
+    { t: "Photograph every package", b: "Take one photo at pickup and one at delivery. They protect you if something goes missing.", art: "box" },
+    { t: "Follow the map", b: "It turns with you and speaks before each junction. Stop safely before you touch the phone.", art: "car" },
+    { t: "See this again", b: "Tap this button, then How Dropin works.", at: '[aria-label="Your account"]' }
+  ]
+};
+function tour(role, u, name) {
+  return new Promise((res) => {
+    let i = 0, end = "skip";
+    const S = TOURS[role], hole = el("div", { class: "hole1" }), box = el("div", { class: "tcard" }), d = el("dialog", { class: "tour", "aria-label": "How Dropin works" }, hole, box);
+    const place = () => {
+      const t = S[i].at && document.querySelector(S[i].at), r = t && t.getBoundingClientRect(), on = !!r && r.width > 0 && r.top >= 0 && r.bottom <= innerHeight + 1;
+      d.classList.toggle("plain", !on);
+      if (!on) return box.style.top = box.style.bottom = "";
+      Object.assign(hole.style, { left: r.left - 6 + "px", top: r.top - 6 + "px", width: r.width + 12 + "px", height: r.height + 12 + "px" });
+      const low = r.top + r.height / 2 > innerHeight / 2;
+      box.style.top = low ? "auto" : r.bottom + 20 + "px";
+      box.style.bottom = low ? innerHeight - r.top + 20 + "px" : "auto";
+    };
+    const draw = () => {
+      const s = S[i], last = i === S.length - 1, n = hello.first(name);
+      const t = s.at && document.querySelector(s.at);
+      t && t.scrollIntoView({ block: "nearest" });
+      box.replaceChildren(...[
+        i === 0 && hello.face(u, name, "me1"),
+        s.art && art(s.art, "tart"),
+        el("h2", { tabindex: "-1" }, i === 0 && n ? s.t + ", " + n : s.t),
+        el("p", {}, s.b),
+        el("div", { class: "dots", role: "img", "aria-label": "Step " + (i + 1) + " of " + S.length }, S.map((_, k) => el("i", { class: k === i ? "on" : "" }))),
+        el("div", { class: "row fill" }, i === 0 || last ? null : el("button", { type: "button", onclick: () => (i--, draw()) }, "Back"), el("button", { class: "primary", type: "button", onclick: () => last ? (end = "done", d.close()) : (i++, draw()) }, i === 0 ? "Show me" : last ? "Done" : "Next")),
+        !last && el("button", { class: "quiet", type: "button", onclick: () => d.close() }, "Skip")
+      ].filter(Boolean));
+      place();
+      box.querySelector("h2").focus({ preventScroll: true });
+    };
+    const again = setInterval(place, 400);
+    addEventListener("resize", place);
+    d.addEventListener("close", () => {
+      clearInterval(again);
+      removeEventListener("resize", place);
+      d.remove();
+      res(end);
+    });
+    document.body.append(d);
+    d.showModal();
+    draw();
+  });
+}
 addEventListener("hashchange", () => {
   if (!auth.busy && !/access_token/.test(location.hash)) location.reload();
 });
@@ -4290,7 +4486,7 @@ function faceOf(token, proof, name, cls) {
   return box;
 }
 const checked_ = (p) => (p == null ? void 0 : p.ok) ? el("span", { class: "okd" }, ic("shield-check"), "Checked by the office") : el("span", { class: "hint" }, (p == null ? void 0 : p.face) ? "Vehicle is being checked again" : "No photo yet. Check the plate.");
-const ICONS = { "bell": '<path d="M10.268 21a2 2 0 0 0 3.464 0" /> <path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326" />', "share": '<path d="M12 2v13" /> <path d="m16 6-4-4-4 4" /> <path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8" />', "square-plus": '<rect width="18" height="18" x="3" y="3" rx="2" /> <path d="M8 12h8" /> <path d="M12 8v8" />', "map": '<path d="M14.106 5.553a2 2 0 0 0 1.788 0l3.659-1.83A1 1 0 0 1 21 4.619v12.764a1 1 0 0 1-.553.894l-4.553 2.277a2 2 0 0 1-1.788 0l-4.212-2.106a2 2 0 0 0-1.788 0l-3.659 1.83A1 1 0 0 1 3 19.381V6.618a1 1 0 0 1 .553-.894l4.553-2.277a2 2 0 0 1 1.788 0z" /> <path d="M15 5.764v15" /> <path d="M9 3.236v15" />', "bus": '<path d="M8 6v6" /> <path d="M15 6v6" /> <path d="M2 12h19.6" /> <path d="M18 18h3s.5-1.7.8-2.8c.1-.4.2-.8.2-1.2s-.1-.8-.2-1.2l-1.4-5C20.1 6.8 19.1 6 18 6H4a2 2 0 0 0-2 2v10h3" /> <circle cx="7" cy="18" r="2" /> <path d="M9 18h5" /> <circle cx="16" cy="18" r="2" />', "sun": '<circle cx="12" cy="12" r="4" /> <path d="M12 2v2" /> <path d="M12 20v2" /> <path d="m4.93 4.93 1.41 1.41" /> <path d="m17.66 17.66 1.41 1.41" /> <path d="M2 12h2" /> <path d="M20 12h2" /> <path d="m6.34 17.66-1.41 1.41" /> <path d="m19.07 4.93-1.41 1.41" />', "moon": '<path d="M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401" />', "mic": '<path d="M12 19v3" /> <path d="M19 10v2a7 7 0 0 1-14 0v-2" /> <rect x="9" y="2" width="6" height="13" rx="3" />', "mic-off": '<path d="M12 19v3" /> <path d="M15 9.34V5a3 3 0 0 0-5.68-1.33" /> <path d="M16.95 16.95A7 7 0 0 1 5 12v-2" /> <path d="M18.89 13.23A7 7 0 0 0 19 12v-2" /> <path d="m2 2 20 20" /> <path d="M9 9v3a3 3 0 0 0 5.12 2.12" />', "phone-off": '<path d="M10.1 13.9a14 14 0 0 0 3.732 2.668 1 1 0 0 0 1.213-.303l.355-.465A2 2 0 0 1 17 15h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2 18 18 0 0 1-12.728-5.272" /> <path d="M22 2 2 22" /> <path d="M4.76 13.582A18 18 0 0 1 2 4a2 2 0 0 1 2-2h3a2 2 0 0 1 2 2v3a2 2 0 0 1-.8 1.6l-.468.351a1 1 0 0 0-.292 1.233 14 14 0 0 0 .244.473" />', "send": '<path d="M10.03 15.76a3 3 0 0 0-1.8-1.8l-5.71-2.08a1 1 0 0 1 .1-1.8l17-7a1 1 0 0 1 1.3 1.3l-7 17a1 1 0 0 1-1.86-.04z" /> <path d="M20.7 3.3 9.34 14.66" />', "clock": '<circle cx="12" cy="12" r="10" /> <path d="M12 6v6l4 2" />', "camera": '<path d="M13.997 4a2 2 0 0 1 1.76 1.05l.486.9A2 2 0 0 0 18.003 7H20a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h1.997a2 2 0 0 0 1.759-1.048l.489-.904A2 2 0 0 1 10.004 4z" /> <circle cx="12" cy="13" r="3" />', "message-circle": '<path d="M2.992 16.342a2 2 0 0 1 .094 1.167l-1.065 3.29a1 1 0 0 0 1.236 1.168l3.413-.998a2 2 0 0 1 1.099.092 10 10 0 1 0-4.777-4.719" />', "phone": '<path d="M13.832 16.568a1 1 0 0 0 1.213-.303l.355-.465A2 2 0 0 1 17 15h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2A18 18 0 0 1 2 4a2 2 0 0 1 2-2h3a2 2 0 0 1 2 2v3a2 2 0 0 1-.8 1.6l-.468.351a1 1 0 0 0-.292 1.233 14 14 0 0 0 6.392 6.384" />', "check": '<path d="M20 6 9 17l-5-5" />', "triangle-alert": '<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3" /> <path d="M12 9v4" /> <path d="M12 17h.01" />', "map-pin": '<path d="M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0" /> <circle cx="12" cy="10" r="3" />', "package": '<path d="M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73z" /> <path d="M12 22V12" /> <polyline points="3.29 7 12 12 20.71 7" /> <path d="m7.5 4.27 9 5.15" />', "route": '<path d="M9 5h8.5a1 1 0 0 1 0 7h-11a1 1 0 0 0 0 7H15" /> <circle cx="18" cy="19" r="3" /> <circle cx="6" cy="5" r="3" />', "settings": '<path d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915" /> <circle cx="12" cy="12" r="3" />', "list": '<path d="M3 5h.01" /> <path d="M3 12h.01" /> <path d="M3 19h.01" /> <path d="M8 5h13" /> <path d="M8 12h13" /> <path d="M8 19h13" />', "volume-2": '<path d="M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298z" /> <path d="M16 9a5 5 0 0 1 0 6" /> <path d="M19.364 18.364a9 9 0 0 0 0-12.728" />', "volume-x": '<path d="M11 4.702a.7.7 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.7.7 0 0 0 11 19.298z" /> <path d="m16.5 14.5 5-5" /> <path d="m16.5 9.5 5 5" />', "grip-vertical": '<circle cx="9" cy="12" r="1" /> <circle cx="9" cy="5" r="1" /> <circle cx="9" cy="19" r="1" /> <circle cx="15" cy="12" r="1" /> <circle cx="15" cy="5" r="1" /> <circle cx="15" cy="19" r="1" />', "x": '<path d="M18 6 6 18" /> <path d="m6 6 12 12" />', "arrow-up": '<path d="m5 12 7-7 7 7" /> <path d="M12 19V5" />', "corner-up-left": '<path d="M20 20v-7a4 4 0 0 0-4-4H4" /> <path d="M9 14 4 9l5-5" />', "corner-up-right": '<path d="m15 14 5-5-5-5" /> <path d="M4 20v-7a4 4 0 0 1 4-4h12" />', "move-up-left": '<path d="M5 11V5h6" /> <path d="m5 5 14 14" />', "move-up-right": '<path d="M13 5h6v6" /> <path d="M19 5 5 19" />', "undo-2": '<path d="M9 14 4 9l5-5" /> <path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5 5.5 5.5 0 0 1-5.5 5.5H11" />', "flag": '<path d="M4 22V4a1 1 0 0 1 .4-.8A6 6 0 0 1 8 2c3 0 5 2 7.333 2q2 0 3.067-.8A1 1 0 0 1 20 4v10a1 1 0 0 1-.4.8A6 6 0 0 1 16 16c-3 0-5-2-8-2a6 6 0 0 0-4 1.528" />', "navigation": '<path d="M10.03 15.76a3 3 0 0 0-1.8-1.8l-5.71-2.08a1 1 0 0 1 .1-1.8l17-7a1 1 0 0 1 1.3 1.3l-7 17a1 1 0 0 1-1.86-.04z" />', "locate-fixed": '<line x1="2" x2="5" y1="12" y2="12" /> <line x1="19" x2="22" y1="12" y2="12" /> <line x1="12" x2="12" y1="2" y2="5" /> <line x1="12" x2="12" y1="19" y2="22" /> <circle cx="12" cy="12" r="7" /> <circle cx="12" cy="12" r="3" />', "wifi-off": '<path d="M12 20h.01" /> <path d="M8.5 16.429a5 5 0 0 1 7 0" /> <path d="M5 12.859a10 10 0 0 1 5.17-2.69" /> <path d="M19 12.859a10 10 0 0 0-2.007-1.523" /> <path d="M2 8.82a15 15 0 0 1 4.177-2.643" /> <path d="M22 8.82a15 15 0 0 0-11.288-3.764" /> <path d="m2 2 20 20" />', "circle-check": '<circle cx="12" cy="12" r="10" /> <path d="m16 9-5.5 5.5L8 12" />', "plus": '<path d="M5 12h14" /> <path d="M12 5v14" />', "shield-check": '<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z" /> <path d="m9 12 2 2 4-4" />', "rotate-cw": '<path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8" /> <path d="M21 3v5h-5" />', "house": '<path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8" /> <path d="M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />', "layers": '<path d="M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z" /> <path d="M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12" /> <path d="M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17" />', "chevron-right": '<path d="m9 18 6-6-6-6" />', "user": '<path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2" /> <circle cx="12" cy="7" r="4" />', "search": '<path d="m21 21-4.34-4.34" /> <circle cx="11" cy="11" r="8" />', "arrow-left": '<path d="m12 19-7-7 7-7" /> <path d="M19 12H5" />' };
+const ICONS = { "circle-help": '<circle cx="12" cy="12" r="10" /> <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3" /> <path d="M12 17h.01" />', "bell": '<path d="M10.268 21a2 2 0 0 0 3.464 0" /> <path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326" />', "share": '<path d="M12 2v13" /> <path d="m16 6-4-4-4 4" /> <path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8" />', "square-plus": '<rect width="18" height="18" x="3" y="3" rx="2" /> <path d="M8 12h8" /> <path d="M12 8v8" />', "map": '<path d="M14.106 5.553a2 2 0 0 0 1.788 0l3.659-1.83A1 1 0 0 1 21 4.619v12.764a1 1 0 0 1-.553.894l-4.553 2.277a2 2 0 0 1-1.788 0l-4.212-2.106a2 2 0 0 0-1.788 0l-3.659 1.83A1 1 0 0 1 3 19.381V6.618a1 1 0 0 1 .553-.894l4.553-2.277a2 2 0 0 1 1.788 0z" /> <path d="M15 5.764v15" /> <path d="M9 3.236v15" />', "bus": '<path d="M8 6v6" /> <path d="M15 6v6" /> <path d="M2 12h19.6" /> <path d="M18 18h3s.5-1.7.8-2.8c.1-.4.2-.8.2-1.2s-.1-.8-.2-1.2l-1.4-5C20.1 6.8 19.1 6 18 6H4a2 2 0 0 0-2 2v10h3" /> <circle cx="7" cy="18" r="2" /> <path d="M9 18h5" /> <circle cx="16" cy="18" r="2" />', "sun": '<circle cx="12" cy="12" r="4" /> <path d="M12 2v2" /> <path d="M12 20v2" /> <path d="m4.93 4.93 1.41 1.41" /> <path d="m17.66 17.66 1.41 1.41" /> <path d="M2 12h2" /> <path d="M20 12h2" /> <path d="m6.34 17.66-1.41 1.41" /> <path d="m19.07 4.93-1.41 1.41" />', "moon": '<path d="M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401" />', "mic": '<path d="M12 19v3" /> <path d="M19 10v2a7 7 0 0 1-14 0v-2" /> <rect x="9" y="2" width="6" height="13" rx="3" />', "mic-off": '<path d="M12 19v3" /> <path d="M15 9.34V5a3 3 0 0 0-5.68-1.33" /> <path d="M16.95 16.95A7 7 0 0 1 5 12v-2" /> <path d="M18.89 13.23A7 7 0 0 0 19 12v-2" /> <path d="m2 2 20 20" /> <path d="M9 9v3a3 3 0 0 0 5.12 2.12" />', "phone-off": '<path d="M10.1 13.9a14 14 0 0 0 3.732 2.668 1 1 0 0 0 1.213-.303l.355-.465A2 2 0 0 1 17 15h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2 18 18 0 0 1-12.728-5.272" /> <path d="M22 2 2 22" /> <path d="M4.76 13.582A18 18 0 0 1 2 4a2 2 0 0 1 2-2h3a2 2 0 0 1 2 2v3a2 2 0 0 1-.8 1.6l-.468.351a1 1 0 0 0-.292 1.233 14 14 0 0 0 .244.473" />', "send": '<path d="M10.03 15.76a3 3 0 0 0-1.8-1.8l-5.71-2.08a1 1 0 0 1 .1-1.8l17-7a1 1 0 0 1 1.3 1.3l-7 17a1 1 0 0 1-1.86-.04z" /> <path d="M20.7 3.3 9.34 14.66" />', "clock": '<circle cx="12" cy="12" r="10" /> <path d="M12 6v6l4 2" />', "camera": '<path d="M13.997 4a2 2 0 0 1 1.76 1.05l.486.9A2 2 0 0 0 18.003 7H20a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h1.997a2 2 0 0 0 1.759-1.048l.489-.904A2 2 0 0 1 10.004 4z" /> <circle cx="12" cy="13" r="3" />', "message-circle": '<path d="M2.992 16.342a2 2 0 0 1 .094 1.167l-1.065 3.29a1 1 0 0 0 1.236 1.168l3.413-.998a2 2 0 0 1 1.099.092 10 10 0 1 0-4.777-4.719" />', "phone": '<path d="M13.832 16.568a1 1 0 0 0 1.213-.303l.355-.465A2 2 0 0 1 17 15h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2A18 18 0 0 1 2 4a2 2 0 0 1 2-2h3a2 2 0 0 1 2 2v3a2 2 0 0 1-.8 1.6l-.468.351a1 1 0 0 0-.292 1.233 14 14 0 0 0 6.392 6.384" />', "check": '<path d="M20 6 9 17l-5-5" />', "triangle-alert": '<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3" /> <path d="M12 9v4" /> <path d="M12 17h.01" />', "map-pin": '<path d="M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0" /> <circle cx="12" cy="10" r="3" />', "package": '<path d="M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73z" /> <path d="M12 22V12" /> <polyline points="3.29 7 12 12 20.71 7" /> <path d="m7.5 4.27 9 5.15" />', "route": '<path d="M9 5h8.5a1 1 0 0 1 0 7h-11a1 1 0 0 0 0 7H15" /> <circle cx="18" cy="19" r="3" /> <circle cx="6" cy="5" r="3" />', "settings": '<path d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915" /> <circle cx="12" cy="12" r="3" />', "list": '<path d="M3 5h.01" /> <path d="M3 12h.01" /> <path d="M3 19h.01" /> <path d="M8 5h13" /> <path d="M8 12h13" /> <path d="M8 19h13" />', "volume-2": '<path d="M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298z" /> <path d="M16 9a5 5 0 0 1 0 6" /> <path d="M19.364 18.364a9 9 0 0 0 0-12.728" />', "volume-x": '<path d="M11 4.702a.7.7 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.7.7 0 0 0 11 19.298z" /> <path d="m16.5 14.5 5-5" /> <path d="m16.5 9.5 5 5" />', "grip-vertical": '<circle cx="9" cy="12" r="1" /> <circle cx="9" cy="5" r="1" /> <circle cx="9" cy="19" r="1" /> <circle cx="15" cy="12" r="1" /> <circle cx="15" cy="5" r="1" /> <circle cx="15" cy="19" r="1" />', "x": '<path d="M18 6 6 18" /> <path d="m6 6 12 12" />', "arrow-up": '<path d="m5 12 7-7 7 7" /> <path d="M12 19V5" />', "corner-up-left": '<path d="M20 20v-7a4 4 0 0 0-4-4H4" /> <path d="M9 14 4 9l5-5" />', "corner-up-right": '<path d="m15 14 5-5-5-5" /> <path d="M4 20v-7a4 4 0 0 1 4-4h12" />', "move-up-left": '<path d="M5 11V5h6" /> <path d="m5 5 14 14" />', "move-up-right": '<path d="M13 5h6v6" /> <path d="M19 5 5 19" />', "undo-2": '<path d="M9 14 4 9l5-5" /> <path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5 5.5 5.5 0 0 1-5.5 5.5H11" />', "flag": '<path d="M4 22V4a1 1 0 0 1 .4-.8A6 6 0 0 1 8 2c3 0 5 2 7.333 2q2 0 3.067-.8A1 1 0 0 1 20 4v10a1 1 0 0 1-.4.8A6 6 0 0 1 16 16c-3 0-5-2-8-2a6 6 0 0 0-4 1.528" />', "navigation": '<path d="M10.03 15.76a3 3 0 0 0-1.8-1.8l-5.71-2.08a1 1 0 0 1 .1-1.8l17-7a1 1 0 0 1 1.3 1.3l-7 17a1 1 0 0 1-1.86-.04z" />', "locate-fixed": '<line x1="2" x2="5" y1="12" y2="12" /> <line x1="19" x2="22" y1="12" y2="12" /> <line x1="12" x2="12" y1="2" y2="5" /> <line x1="12" x2="12" y1="19" y2="22" /> <circle cx="12" cy="12" r="7" /> <circle cx="12" cy="12" r="3" />', "wifi-off": '<path d="M12 20h.01" /> <path d="M8.5 16.429a5 5 0 0 1 7 0" /> <path d="M5 12.859a10 10 0 0 1 5.17-2.69" /> <path d="M19 12.859a10 10 0 0 0-2.007-1.523" /> <path d="M2 8.82a15 15 0 0 1 4.177-2.643" /> <path d="M22 8.82a15 15 0 0 0-11.288-3.764" /> <path d="m2 2 20 20" />', "circle-check": '<circle cx="12" cy="12" r="10" /> <path d="m16 9-5.5 5.5L8 12" />', "plus": '<path d="M5 12h14" /> <path d="M12 5v14" />', "shield-check": '<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z" /> <path d="m9 12 2 2 4-4" />', "rotate-cw": '<path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8" /> <path d="M21 3v5h-5" />', "house": '<path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8" /> <path d="M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />', "layers": '<path d="M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z" /> <path d="M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12" /> <path d="M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17" />', "chevron-right": '<path d="m9 18 6-6-6-6" />', "user": '<path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2" /> <circle cx="12" cy="7" r="4" />', "search": '<path d="m21 21-4.34-4.34" /> <circle cx="11" cy="11" r="8" />', "arrow-left": '<path d="m12 19-7-7 7-7" /> <path d="M19 12H5" />' };
 function ic(n) {
   const s = el("span", { class: "ic", "aria-hidden": "true" });
   s.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">' + ICONS[n] + "</svg>";
@@ -4460,7 +4656,7 @@ const voice = (() => {
   phoneVoice.subs.add(tell);
   function load() {
     if (!ctx || loading) return loading;
-    loading = fetch(appUrl("voice.json?v=42")).then((r) => {
+    loading = fetch(appUrl("voice.json?v=43")).then((r) => {
       if (!r.ok) throw 0;
       return r.json();
     }).then(async (j) => {
@@ -5261,7 +5457,10 @@ async function accountMenu(role, run) {
     if (await needAccount(role, "Sign in")) location.reload();
     return;
   }
-  const d = openDialog("Your account", el("div", { class: "db stack" }, el("div", { class: "row nowrap" }, el("div", { class: "face" }, (me.name || "?").charAt(0).toUpperCase()), el("div", { class: "grow" }, el("b", { class: "cut" }, me.name || "No name"), el("span", { class: "hint" }, me.phone ? "+" + me.phone : ""))), alerts.row(), modeRow(), role !== "rider" && el("a", { class: "btn", href: appUrl("rider/") }, "Drive with us"), role === "rider" && el("a", { class: "btn", href: appUrl("") }, "Book a ride or send a package"), el("button", { type: "button", onclick: async () => {
+  const who = await hello.user(), d = openDialog("Your account", el("div", { class: "db stack" }, el("div", { class: "row nowrap" }, hello.face(who, me.name), el("div", { class: "grow" }, el("b", { class: "cut" }, me.name || "No name"), el("span", { class: "hint" }, me.phone ? "+" + me.phone : ""))), alerts.row(), modeRow(), TOURS[role] && el("button", { type: "button", onclick: () => {
+    d.close();
+    tour(role, who, me.name);
+  } }, "How Dropin works"), role !== "rider" && el("a", { class: "btn", href: appUrl("rider/") }, "Drive with us"), role === "rider" && el("a", { class: "btn", href: appUrl("") }, "Book a ride or send a package"), el("button", { type: "button", onclick: async () => {
     if (run && run.busy()) return toast("End your current trip before you sign out.", { kind: "bad" });
     try {
       run && await run.off();

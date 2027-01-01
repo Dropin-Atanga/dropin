@@ -956,7 +956,8 @@ async function ride(token, mine) {
         el("div", { class: "row nowrap" }, el("div", { class: "grow" }, el("h1", {}, data.online ? l.length ? l.length === 1 ? "1 request near you" : l.length + " requests near you" : "Waiting for requests" : "You are offline"), el("p", { class: "hint" }, data.online ? l.length ? "Tap one to see it." : pos ? alerts.state() === "on" ? "You will hear a sound here, and get a notification if you leave." : "Keep this page open. You will hear a sound." : "Finding your position first. Requests show by distance." : "Go online to get requests in " + areaNames() + ". Customers then see roughly where you are.")), null),
         !data.ok && el("p", { class: "msg bad" }, "The office has paused your account. Call them to find out why."),
         data.online && l.length > 0 && el("div", { class: "stack" }, l.map((o) => offerRow(o))),
-        el("button", { class: data.online ? "" : "primary big1", type: "button", disabled: !data.ok, onclick: () => online(!data.online) }, data.online ? "Go offline" : "Go online"),
+        el("button", { class: data.online ? "goline" : "primary big1 goline", type: "button", disabled: !data.ok, onclick: () => online(!data.online) }, data.online ? "Go offline" : "Go online"),
+        getApp.button(),
         (alerts.state() === "off" || alerts.state() === "install") && alerts.row(),
         el("div", { class: "figs num" }, el("div", {}, el("b", {}, String(d.n)), el("span", { class: "hint" }, "finished today")), el("div", {}, el("b", {}, money(+d.fees)), el("span", { class: "hint" }, "fees")), el("div", {}, el("b", {}, money(+d.items)), el("span", { class: "hint" }, "for items"))),
         ((o) => el("div", { class: "pack" + (!o || o.state === "fix" || expired(o) ? " hot" : "") }, el("span", { class: "post" }, ic("camera")), el("div", {}, el("b", { class: "cut" }, "Your photos and vehicle"), el("span", { class: "hint" }, !o ? "The office now needs photos of you and your vehicle." : expired(o) ? "Your licence has expired. Send the new one." : { sent: "The office is checking. Up to 48 hours.", ok: "Checked: " + o.colour.toLowerCase() + " " + o.make + ", " + o.plate, fix: "Change needed: " + o.note }[o.state])), el("button", { class: o && o.state !== "fix" ? "quiet" : "", type: "button", onclick: vehicleForm }, !o ? "Add" : o.state === "fix" ? "Fix" : "Change")))(mine == null ? void 0 : mine.docs),
@@ -1261,12 +1262,14 @@ async function riderHome() {
     riderHome();
   } }, "Sign out"), send = el("a", { class: "btn quiet", href: appUrl("") }, "I want to send a package");
   if (!me) {
-    main.replaceChildren(el("h1", {}, "Deliver and earn"), el("p", {}, "Deliver packages and carry passengers in " + areaNames() + " when it suits you."), el("div", { class: "loc" }, el("h2", {}, "Rider account"), accountForm("rider", riderHome)), send);
+    main.replaceChildren(el("h1", {}, "Deliver and earn"), el("p", {}, "Deliver packages and carry passengers in " + areaNames() + " when it suits you."), el("div", { class: "loc" }, el("h2", {}, "Rider account"), accountForm("rider", riderHome)), getApp.button(), send);
     return;
   }
+  if (me.rider !== "ok") hello.when("", me, () => true);
   if (me.rider === "ok") {
     try {
       const r = await rpc("dl_rider_shift", {}, true);
+      hello.when("rider", me, () => !!document.querySelector(".goline"));
       return ride(r.token, me);
     } catch (e) {
       main.replaceChildren(el("h1", {}, "Rider"), el("p", { class: "msg bad" }, e.message), el("button", { type: "button", onclick: riderHome }, "Try again"), out);

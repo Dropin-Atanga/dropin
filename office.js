@@ -24,6 +24,7 @@ async function office() {
   }
   let data = null, tab = "orders", map = null, sig = "", first = true, open = null;
   const was = {}, sh = shell(0.6);
+  hello.when("", null, () => true);
   $("#app").replaceChildren(sh.root);
   sh.over.append(logo(), el("button", { class: "round", type: "button", "aria-label": "Your account", onclick: () => {
     const d = openDialog("Office", el("div", { class: "db stack" }, alerts.row(), modeRow(), el("a", { class: "btn", href: appUrl("") }, "Customer app"), el("a", { class: "btn", href: appUrl("rider/") }, "Rider app"), el("button", { type: "button", onclick: async () => {

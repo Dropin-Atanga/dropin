@@ -684,3 +684,30 @@ details[open] summary::after{transform:translate(-4px, 2px) rotate(225deg)}}
 .alerts:empty{display:none}
 .steps1{margin:0;padding-left:22px;display:grid;grid-gap:12px;gap:12px}
 .steps1 .ic{vertical-align:-5px}
+
+.over .getapp{position:absolute;left:125px;top:2px;width:auto;min-height:44px;height:44px;padding:0 14px;background:linear-gradient(#ffd83a,#ffc800);color:#141416;border-color:transparent;box-shadow:var(--shade)}
+.over .getapp .ic{display:none}
+@media(max-width:349px){.over .getapp{left:0;top:56px}}
+.over .brand[hidden] ~ .getapp{display:none}
+
+.greet{position:fixed;z-index:60;top:calc(12px + env(safe-area-inset-top,0px));left:12px;right:12px;max-width:430px;margin:auto;display:flex;align-items:center;grid-gap:14px;gap:14px;padding:12px 16px 12px 12px;border-radius:20px;background:var(--up);color:var(--ink);box-shadow:var(--shade);animation:hi .35s cubic-bezier(.2,.8,.2,1);transition:opacity .4s,transform .4s}
+.greet b{font-size:20px;line-height:1.2}
+.greet .grow{min-width:0}
+.greet.bye{opacity:0;transform:translateY(-12px)}
+@keyframes hi{from{opacity:0;transform:translateY(-16px)}}
+.face{font-size:24px;font-weight:800}
+.face.me1{border-radius:50%;width:76px;height:76px;font-size:30px;margin:0 auto 4px;color:var(--ink)}
+dialog.tour{position:fixed;inset:0;top:0;left:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:0;border:0;border-radius:0;background:none;box-shadow:none;overflow:hidden}
+dialog.tour::backdrop{background:none}
+dialog.tour.plain{background:rgba(0,0,0,.66);display:grid;place-items:center}
+.plain .hole1{display:none}
+.hole1{position:absolute;border-radius:18px;box-shadow:0 0 0 9999px rgba(0,0,0,.66),0 0 0 3px #ffc800;transition:left .25s,top .25s,width .25s,height .25s;pointer-events:none}
+.tcard{position:absolute;left:16px;right:16px;max-width:398px;margin:auto;padding:22px 20px 14px;border-radius:22px;background:var(--panel,var(--up));color:var(--ink);display:grid;grid-gap:10px;gap:10px;text-align:center}
+.plain .tcard{position:static;width:calc(100% - 32px)}
+.tcard h2{font-size:24px;line-height:1.2;margin:0;outline:0}
+.tcard p{margin:0;color:var(--mute)}
+.tcard .tart{width:150px;margin:0 auto}
+.dots{display:flex;justify-content:center;grid-gap:7px;gap:7px;margin:4px 0}
+.dots i{width:8px;height:8px;border-radius:50%;background:var(--mute);opacity:.35}
+.dots i.on{background:#ffc800;opacity:1;width:22px;border-radius:5px}
+@media(prefers-reduced-motion:reduce){.greet,.hole1{animation:none;transition:none}}

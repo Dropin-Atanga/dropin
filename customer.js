@@ -10,7 +10,7 @@ async function home() {
   const mark = logo(), locme = meButton(() => map);
   locme.dataset.center = D.from ? "" : "1";
   const mode = modeBtn();
-  sh.over.append(mark, mode, locme);
+  sh.over.append(mark, getApp.button("getapp"), mode, locme);
   const closest = (v) => {
     if (!free || !D.from) return null;
     const l = free.filter((x) => x.v === v).map((x) => metres(x, D.from)).filter((m) => m < 8e3).sort((a, b) => a - b);
@@ -143,7 +143,11 @@ async function home() {
   async function account() {
     const box = el("div", { class: "stack" });
     const row = (i, t, p) => el(p.href ? "a" : "button", { class: "btn", type: p.href ? null : "button", ...p }, ic(i), t, ic("chevron-right"));
-    sh.panel.replaceChildren(el("div", { class: "body stack", style: "align-content:start" }, el("h1", {}, "Account"), box, store.has("g2g-account") && alerts.row(), modeRow(), el("div", { class: "links" }, ...[row("search", "Track with a link", { onclick: openLink }), row("route", "Drive with us", { href: appUrl("rider/") }), LEGAL && row("shield-check", "Privacy", { href: SITE_ + "privacy/", target: "_blank", rel: "noopener" }), LEGAL && store.has("g2g-account") && row("user", "Delete my account", { onclick: deleteAccount })].filter(Boolean))), nav());
+    sh.panel.replaceChildren(el("div", { class: "body stack", style: "align-content:start" }, el("h1", {}, "Account"), box, store.has("g2g-account") && alerts.row(), modeRow(), el("div", { class: "links" }, ...[row("search", "Track with a link", { onclick: openLink }), row("route", "Drive with us", { href: appUrl("rider/") }), row("circle-help", "How Dropin works", { onclick: async () => {
+      const u = await hello.user();
+      go("home");
+      setTimeout(() => tour("customer", u, (u && u.user_metadata || {}).full_name || (u && u.user_metadata || {}).name || ""), 60);
+    } }), getApp.button("row1"), LEGAL && row("shield-check", "Privacy", { href: SITE_ + "privacy/", target: "_blank", rel: "noopener" }), LEGAL && store.has("g2g-account") && row("user", "Delete my account", { onclick: deleteAccount })].filter(Boolean))), nav());
     let me = null, err = "";
     if (store.has("g2g-account")) {
       box.replaceChildren(el("p", { class: "row hint" }, el("span", { class: "spin" }), "Loading your account…"));
@@ -153,13 +157,18 @@ async function home() {
         err = e.message;
       }
     }
+    const who = me && await hello.user();
     if (!box.isConnected) return;
     if (err) return box.replaceChildren(el("p", { class: "msg" }, err), el("button", { type: "button", onclick: account }, "Try again"));
-    box.replaceChildren(...me ? [el("div", { class: "row nowrap" }, el("div", { class: "face" }, (me.name || "?").charAt(0).toUpperCase()), el("div", { class: "grow" }, el("b", { class: "cut" }, me.name || "No name"), el("span", { class: "hint" }, me.phone ? local0(me.phone) : ""))), el("button", { type: "button", onclick: async () => {
+    box.replaceChildren(...me ? [el("div", { class: "row nowrap" }, hello.face(who, me.name), el("div", { class: "grow" }, el("b", { class: "cut" }, me.name || "No name"), el("span", { class: "hint" }, me.phone ? local0(me.phone) : ""))), el("button", { type: "button", onclick: async () => {
       await auth.out();
       location.replace(pageUrl());
       location.reload();
-    } }, "Sign out")] : [el("p", {}, "Sign in to request rides and keep your trips."), el("button", { class: "primary", type: "button", onclick: () => needAccount("customer", "Sign in").then((m) => m && account()) }, "Sign in")]);
+    } }, "Sign out")] : [el("p", {}, "Sign in to request rides and keep your trips."), el("button", { class: "primary", type: "button", onclick: () => needAccount("customer", "Sign in").then((m) => {
+      if (!m) return;
+      go("home");
+      hello.run("customer", m);
+    }) }, "Sign in")]);
   }
   const quick = (x) => {
     if (D.from && metres(D.from, x) < 50) return toast("That is your pickup point.", { kind: "bad" });
@@ -929,5 +938,7 @@ begin(function boot() {
   const f = location.hash.match(/^#s=(\w{32})$/);
   if (f) return follow(f[1]);
   const t = location.hash.match(/^#t=(\w{32})$/);
-  return t ? track(t[1]) : home();
+  if (t) return track(t[1]);
+  hello.when("customer", null, () => !!document.querySelector('.over .brand:not([hidden])') && !!document.querySelector('[aria-label="What do you need"]'));
+  return home();
 });
