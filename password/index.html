@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#222224">
+<title>Dropin: set your password</title>
+<link rel="icon" href="../icon.svg" type="image/svg+xml">
+<script>function wantLight(){try{var s=JSON.parse(localStorage.getItem("g2g-mode"))||{};if(s.m&&(!s.until||Date.now()<s.until))return s.m==="light"}catch(e){}var d=new Date(),m=d.getHours()*60+d.getMinutes();return m>=360&&m<1110}if(wantLight()){document.documentElement.className="light";document.querySelector("meta[name=theme-color]").content="#ffffff"}</script>
+<link rel="stylesheet" href="../core.css?v=42">
+</head>
+<body class="customer" data-up="1">
+<main class="home stack">
+  <h1>Set your password</h1>
+  <p id="t">Choose a password for your Dropin account.</p>
+  <form id="f" class="stack" novalidate>
+    <label>New password<input id="p" type="password" autocomplete="new-password" minlength="8"><span class="hint">At least 8 characters</span></label>
+    <label>Type it again<input id="q" type="password" autocomplete="new-password"></label>
+    <div id="m" aria-live="polite"></div>
+    <button class="primary" type="submit" id="b">Save password</button>
+  </form>
+  <a class="btn" id="a" href="../" hidden>Open Dropin</a>
+</main>
+<script src="../supabase.js"></script>
+<script>
+(function () {
+  var DB = "https://fvcbmcerjwhefbuusjim.supabase.co", KEY = "sb_publishable_VfhBPU7B8TSDzk8uR5QCvw_C7j4yQeB";
+  var $ = function (i) { return document.getElementById(i); }, h = location.hash;
+  function say(t, c) { var p = document.createElement("p"); p.className = "msg " + (c || "bad"); p.textContent = t; $("m").replaceChildren(p); }
+  function end(title, t) { document.querySelector("h1").textContent = title; $("t").textContent = t; $("f").hidden = true; $("a").hidden = false; }
+  if (!/access_token=/.test(h)) return end("This link does not work", "It has expired or was already used. Open Dropin, tap Sign in, then Forgot or never set a password, to get a new one.");
+  // the link signs this page in only. Nothing is kept on the phone
+  var c = supabase.createClient(DB, KEY, { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } }), q = new URLSearchParams(h.slice(1));
+  history.replaceState(null, "", location.pathname);
+  $("f").onsubmit = async function (e) {
+    e.preventDefault();
+    var p = $("p").value;
+    if (p.length < 8) return say("Use at least 8 characters.");
+    if (p !== $("q").value) return say("The two passwords are not the same.");
+    $("b").disabled = true;
+    try {
+      var s = await c.auth.setSession({ access_token: q.get("access_token"), refresh_token: q.get("refresh_token") });
+      if (s.error) throw new Error("This link has expired. Ask for a new one in Dropin.");
+      var r = await c.auth.updateUser({ password: p });
+      if (r.error) throw r.error;
+      await c.auth.signOut({ scope: "local" });
+      end("Password saved", "Open Dropin and sign in with your email and new password.");
+    } catch (x) {
+      say(/fetch|network/i.test(x.message) ? "No internet. Try again." : x.message);
+      $("b").disabled = false;
+    }
+  };
+})();
+</script>
+</body>
+</html>
