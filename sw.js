@@ -1,5 +1,5 @@
-const CACHE = "gate-to-gate-v56";
-const FILES = ["", "rider/", "office/", "core.css?v=56", "core.js?v=56", "office.js?v=56", "rider.js?v=56", "customer.js?v=56", "supabase.js", "places/winneba.json?v=56", "voice.json?v=56", "logo.svg", "logo-light.svg", "icon.svg", "fonts/overpass.woff2", "fonts/overpass-ext.woff2"];
+const CACHE = "gate-to-gate-v57";
+const FILES = ["", "rider/", "office/", "core.css?v=57", "core.js?v=57", "office.js?v=57", "rider.js?v=57", "customer.js?v=57", "supabase.js", "places/winneba.json?v=57", "voice.json?v=57", "logo.svg", "logo-light.svg", "icon.svg", "fonts/overpass.woff2", "fonts/overpass-ext.woff2"];
 self.addEventListener("install", (e) => {
   self.skipWaiting();
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES.map((f) => self.registration.scope + f))).catch(() => {

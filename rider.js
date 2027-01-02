@@ -966,6 +966,22 @@ async function ride(token, mine) {
     const t = T(s);
     popup({ title: "You still have an open trip", text: (s.kind === "ride" ? "The ride to " : "The delivery to ") + s.place + " was accepted " + ago(s.accepted_at) + ". End it before you accept new requests.", actions: [{ label: "Continue this trip", primary: true }, { label: t.drop ? s.kind === "ride" ? "The trip stopped" : "It was not delivered" : "I am not doing it", on: () => t.drop ? fail(s) : giveUp(s) }] });
   }
+  /* online in the background works only when this phone may show notifications */
+  const reach = () => {
+    const st = alerts.state();
+    if (st === "on" || !st) return;
+    popup({ icon: "bell", title: "Do not miss orders", text: st === "blocked" ? "Notifications are blocked on this phone. Allow them, so orders can ring when you leave Dropin." : st === "install" ? "On iPhone, orders can ring in the background only when Dropin is on your Home Screen." : "Turn on notifications. You then stay online when you leave Dropin, and orders ring on this phone.", actions: [{ label: st === "install" ? "Show me how" : st === "blocked" ? "OK" : "Turn on", primary: true, on: async () => {
+      if (st === "install") return alerts.howto();
+      if (st === "blocked") return;
+      try {
+        await alerts.on();
+        toast("Notifications are on. You stay online until you tap Go offline.", { kind: "ok" });
+      } catch (e) {
+        toast(e.message, { kind: "bad", ms: 7e3 });
+      }
+      redraw();
+    } }, st !== "blocked" && { label: "Not now", quiet: true }].filter(Boolean) });
+  };
   async function online(up) {
     if (up) {
       compass.start();
@@ -977,6 +993,7 @@ async function ride(token, mine) {
       data.online = up;
       await P.now();
       redraw();
+      up && reach();
     } catch (e) {
       oops(e);
     }
@@ -1035,7 +1052,7 @@ async function ride(token, mine) {
     if (stage === "idle") {
       const l = offers(), d = data.today || { n: 0, fees: 0, items: 0 };
       B(
-        el("div", { class: "row nowrap" }, el("div", { class: "grow" }, el("h1", {}, data.online ? l.length ? l.length === 1 ? "1 request near you" : l.length + " requests near you" : "Waiting for requests" : "You are offline"), el("p", { class: "hint" }, data.online ? l.length ? "Tap one to see it." : pos ? alerts.state() === "on" ? "You will hear a sound here, and get a notification if you leave." : "Keep this page open. You will hear a sound." : "Finding your position first. Requests show by distance." : "Go online to get requests in " + areaNames() + ". Customers then see roughly where you are.")), null),
+        el("div", { class: "row nowrap" }, el("div", { class: "grow" }, el("h1", {}, data.online ? l.length ? l.length === 1 ? "1 request near you" : l.length + " requests near you" : "Waiting for requests" : "You are offline"), el("p", { class: "hint" }, data.online ? l.length ? "Tap one to see it." : alerts.state() === "on" || NATIVE ? "You stay online until you tap Go offline. If you leave Dropin, orders ring on this phone." : "Turn on notifications below, or keep this page open. Without them you miss orders when you leave." : "Go online to get requests in " + areaNames() + ". Customers then see roughly where you are.")), null),
         !data.ok && el("p", { class: "msg bad" }, "The office has paused your account. Call them to find out why."),
         data.online && l.length > 0 && el("div", { class: "stack" }, l.map((o) => offerRow(o))),
         el("button", { class: data.online ? "goline" : "primary big1 goline", type: "button", disabled: !data.ok, onclick: () => online(!data.online) }, data.online ? "Go offline" : "Go online"),

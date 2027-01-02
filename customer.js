@@ -58,15 +58,16 @@ async function home() {
   sh.over.append(mark, getApp.button("getapp"), mode, locme);
   const closest = (v) => {
     if (!free || !D.from) return null;
-    const l = free.filter((x) => x.v === v).map((x) => metres(x, D.from)).filter((m) => m < 8e3).sort((a, b) => a - b);
+    const all = free.filter((x) => x.v === v), l = all.filter((x) => x.lat != null).map((x) => metres(x, D.from)).filter((m) => m < 8e3).sort((a, b) => a - b);
+    if (!l.length && all.length) return null;
     return l.length ? Math.max(60, l[0] * 1.35 / (v === "bike" ? 7.5 : 6.5)) : 0;
   };
   const nearLine = () => {
     if (!free) return null;
     const n = (v) => free.filter((x) => x.v === v).length, b = n("bike"), c = n("car"), w = ride() ? ["okada", "okadas"] : ["motorbike", "motorbikes"], t = [b && b + " " + w[b > 1 ? 1 : 0], c && c + " " + (c > 1 ? "cars" : "car")].filter(Boolean).join(" and ");
-    return el("p", { class: "near" + (t ? "" : " none") }, el("i", {}), t ? t + " free nearby" : "No " + (ride() ? "drivers" : "riders") + " free right now. You can still request.");
+    return el("p", { class: "near" + (t ? "" : " none") }, el("i", {}), t ? t + (free.some((x) => x.lat != null) ? " free nearby" : " online now") : "No " + (ride() ? "drivers" : "riders") + " free right now. You can still request.");
   };
-  const freePins = () => (free || []).map((x) => ({ key: "f" + x.v + x.lat + x.lng, lat: x.lat, lng: x.lng, vehicle: x.v, kind: "free", title: "Free " + vehName(x.v, D.kind).toLowerCase() }));
+  const freePins = () => (free || []).filter((x) => x.lat != null).map((x) => ({ key: "f" + x.v + x.lat + x.lng, lat: x.lat, lng: x.lng, vehicle: x.v, kind: "free", title: "Free " + vehName(x.v, D.kind).toLowerCase() }));
   const looks = async () => {
     try {
       const k = D.kind, l = await rpc("dl_nearby", { kind: k });
