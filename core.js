@@ -2682,7 +2682,7 @@
 });
 "use strict";
 const NAME = "Dropin";
-const PLACES_V = "51";
+const PLACES_V = "53";
 const CONFIG = {
   googleKey: "",
   // Google Maps key. Restrict it to your website in Google Cloud.
@@ -3081,7 +3081,7 @@ function drawSaved(map) {
   map.attributionControl.addAttribution('&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors');
 }
 /* a satellite photo has no words on it, so our own names are written over it: areas from far, landmarks and streets from close */
-const LANDMARK = /^(University|College|Hospital|Market|Mall|Police|Fuel station|Bus stop or station|Hotel|Town hall|Attraction|Library|Junction|Station|Landmark|Square|Court|Fire station|Post office)$/;
+const LANDMARK = /^(Hostel|University|College|Hospital|Market|Mall|Police|Fuel station|Bus stop or station|Hotel|Town hall|Attraction|Library|Junction|Station|Landmark|Square|Court|Fire station|Post office)$/;
 const nameRank = (p) => p[4] === "Town" ? 0 : p[3] ? 1 : LANDMARK.test(p[4]) || /junction$/i.test(p[0]) ? 2 : p[4] === "Street" ? 3 : p[4] ? 4 : 5;
 const NAME_Z = [10, 12, 15, 16, 16, 17];
 function satNames(map, image) {
@@ -4957,7 +4957,7 @@ const voice = (() => {
   phoneVoice.subs.add(tell);
   function load() {
     if (!ctx || loading) return loading;
-    loading = fetch(appUrl("voice.json?v=52")).then((r) => {
+    loading = fetch(appUrl("voice.json?v=53")).then((r) => {
       if (!r.ok) throw 0;
       return r.json();
     }).then(async (j) => {
