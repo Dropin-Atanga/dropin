@@ -180,7 +180,41 @@ async function home() {
   };
   const OPEN = (o) => !["Delivered", "Not delivered", "Cancelled"].includes(o.state);
   const card = (o) => el("a", { class: "btn card" + (OPEN(o) ? " live_" : ""), href: "#t=" + o.token }, el("span", { class: "post " + (o.state === "Delivered" ? "done" : ["Not delivered", "Cancelled"].includes(o.state) ? "failed" : "now") }, o.state === "Delivered" ? ic("check") : ["Not delivered", "Cancelled"].includes(o.state) ? ic("x") : o.kind === "ride" ? vehicleIcon(o.vehicle) : ic("package")), el("span", { class: "grow" }, el("b", { class: "cut" }, o.kind === "ride" ? "Ride to " + o.to : o.mine ? o.name ? "To " + o.name : o.to : "Coming to you"), el("span", { class: "hint cut" }, stateOf(o.state, o.kind) + (o.kind === "ride" ? ", from " + o.from : o.mine ? ", " + o.to : ""))), ic("chevron-right"));
-  const nav = () => el("nav", { class: "nav", "aria-label": "Main" }, [["home", "Home", "house"], ["activity", "Activity", "list"], ["account", "Account", "user"]].map(([k, t, i]) => el("button", { type: "button", "aria-current": tab === k ? "page" : null, onclick: () => tab !== k && go(k) }, ic(i), t, k === "activity" && (orders || []).some(OPEN) && el("span", { class: "badge" }, String(orders.filter(OPEN).length)))));
+  /* the running trip follows the customer through the whole app, above the menu */
+  let trip = null, tripKey = "";
+  const tripBar = () => {
+    const o = (orders || []).find((x) => OPEN(x) && !["Finding a rider", "No rider found"].includes(x.state)) || (orders || []).find((x) => OPEN(x) && x.state === "Finding a rider");
+    if (!o) return null;
+    const j = trip && trip.token === o.token ? trip.j : null, s = j && j.stop, ride_ = o.kind === "ride", who = j && j.rider ? j.rider.split(" ")[0] : ride_ ? "Your driver" : "The rider", m = j && j.pos && j.pos.eta != null && Date.now() - new Date(j.pos.at) < 18e4 ? Math.max(1, Math.round(j.pos.eta / 60)) : 0;
+    let t = stateOf(o.state, o.kind), p = 0.06, sub = (ride_ ? "To " : o.mine ? "To " : "From ") + (ride_ || o.mine ? o.to : o.from);
+    if (s && s.status === "arrived") t = ride_ ? "You have arrived" : who + " is at the drop-off", p = 1;
+    else if (s && s.picked) {
+      const a = metres(s.from, s), b = j.pos ? metres(j.pos, s) : a;
+      t = m ? m + " min to go" : "On the way";
+      p = 0.4 + 0.55 * Math.min(1, Math.max(0, 1 - b / Math.max(1, a)));
+    } else if (s && s.at_pickup) t = who + " is at the pickup", p = 0.36;
+    else if (s && s.status === "next") t = m ? who + " is " + m + " min away" : who + " is coming", p = m ? Math.max(0.12, 0.34 - m * 0.02) : 0.15;
+    return el("a", { class: "tripbar", href: "#t=" + o.token, "aria-label": t + ", " + sub + ". Open the trip" }, mark_(ride_ ? "user" : "package"), el("span", { class: "grow" }, el("b", { class: "cut num" }, t), el("span", { class: "cut" }, sub)), ic("chevron-right"), el("i", { class: "prog_" }, el("i", { style: "width:" + Math.round(p * 100) + "%" })));
+  };
+  const showTrip = () => {
+    const d = document.querySelector(".dock"), b = tripBar();
+    if (!d) return;
+    const k = b ? b.outerHTML : "";
+    if (k === (d.firstChild.className === "tripbar" ? d.firstChild.outerHTML : "")) return;
+    d.firstChild.className === "tripbar" && d.firstChild.remove();
+    b && d.prepend(b);
+  };
+  const loadTrip = async () => {
+    const o = (orders || []).find((x) => OPEN(x) && !["Finding a rider", "No rider found"].includes(x.state));
+    if (!o) return trip = null, showTrip();
+    try {
+      trip = { token: o.token, j: await rpc("dl_customer", { token: o.token, since: 0 }, true) };
+    } catch (e) {
+    }
+    showTrip();
+  };
+  const nav = () => el("div", { class: "dock" }, tripBar(), nav_());
+  const nav_ = () => el("nav", { class: "nav", "aria-label": "Main" }, [["home", "Home", "house"], ["activity", "Activity", "list"], ["account", "Account", "user"]].map(([k, t, i]) => el("button", { type: "button", "aria-current": tab === k ? "page" : null, onclick: () => tab !== k && go(k) }, ic(i), t, k === "activity" && (orders || []).some(OPEN) && el("span", { class: "badge" }, String(orders.filter(OPEN).length)))));
   function activity() {
     const l = orders || [], a = l.filter(OPEN), b = l.filter((o) => !OPEN(o)), in_ = store.has("g2g-account");
     sh.panel.replaceChildren(el(
@@ -298,7 +332,7 @@ async function home() {
         pin(true);
         looks();
       } }, t))),
-      open.length > 0 && el("div", {}, open.map(card)),
+      open.length > 1 && el("div", {}, open.map(card)),
       ab(),
       !ride() && el("button", { class: "hit", type: "button", onclick: () => choose("from", true) }, el("span", { class: "hi" }, ic("store")), el("span", { class: "grow" }, el("b", { class: "cut" }, D.from && D.from.vendor ? "Choose another vendor" : "Pick up from a vendor"), el("span", { class: "hint cut" }, [...new Set(vendors.list.map((v) => v.cat))].slice(0, 3).join(", ") || "Food, clothes and other shops")), ic("chevron-right")),
       nearLine(),
@@ -516,6 +550,7 @@ async function home() {
     if (!live || !sh.root.isConnected) return P.end();
     looks();
     await load();
+    await loadTrip();
   }, 12e3);
   map = await makeMap(sh.host, { center: D.from || GH });
   map.pad = sh.pad;

@@ -888,22 +888,74 @@ async function ride(token, mine) {
     const lock2 = open().length > 0;
     popup({ title: money(+o.fee) + (o.kind === "ride" ? " ride" : " delivery"), buzz: ms ? 1 : 0, ms, text: (o.kind === "ride" ? o.item.charAt(0).toUpperCase() + o.item.slice(1) : o.item) + (+o.cash > 0 ? ". Collect " + money(+o.cash) + " for the item" : "") + ". Paid " + byHow(howOf(o, o.pay_by === "sender" ? "pickup" : "door")) + ".", body: el("div", { class: "stack" }, ab(o), lock2 && el("p", { class: "msg" }, LOCK), ms && el("div", { class: "bar" }, el("i", { class: "drain", style: "animation-duration:" + ms + "ms" }))), actions: lock2 ? [{ label: "Close", primary: true }] : [{ label: "Accept", primary: true, on: () => take(o) }, { label: "Skip", on: () => {
       skip.add(o.id);
+      hush(o.id);
       redraw();
       marks();
     } }] });
   };
   const offerRow = (o, lock2) => el("button", { class: "offer" + (lock2 ? " off" : ""), type: "button", onclick: () => offer(o) }, el("div", { class: "row nowrap" }, el("b", { class: "disp num grow" }, money(+o.fee)), el("span", { class: "hint cut" }, (o.kind === "ride" ? "Ride, " : "Package, ") + o.item.toLowerCase())), ab(o));
   function announce() {
+    const on_ = /^#take=([\w-]{36})$/.exec(location.hash);
+    if (on_) {
+      const o2 = offers().find((x) => x.id === on_[1]);
+      history.replaceState(null, "", location.pathname + location.search);
+      told.add(on_[1]);
+      ringer && ringer.end();
+      if (o2) return take(o2);
+      if (!open().length) toast("That order is gone. Another rider took it or it was cancelled.", { icon: "package" });
+    }
+    if (ringer && !offers().some((x) => x.id === ringer.id)) ringer.end(open().length ? "" : "That order is gone. Another rider took it or it was cancelled.");
     if (!data.online || open().length) return;
     const n = offers().filter((o2) => !told.has(o2.id));
     if (!n.length) return;
     n.forEach((o2) => told.add(o2.id));
     const o = n[0];
-    if (document.querySelector("dialog[open]")) note(o.kind === "ride" ? "New ride request, " + money(+o.fee) : "New request, " + money(+o.fee), { icon: "package", ms: 9e3, act: { label: "See", on: () => offer(o) } });
-    else {
-      say_(o.kind === "ride" ? "New ride request" : "New request");
-      offer(o, 25e3);
+    if (CALL || ringer) note(o.kind === "ride" ? "New ride request, " + money(+o.fee) : "New request, " + money(+o.fee), { icon: "package", ms: 9e3, act: { label: "See", on: () => offer(o) } });
+    else orderCall(o);
+  }
+  /* a new order rings like an incoming call */
+  let ringer = null;
+  const hush = async (id) => {
+    try {
+      const w = await navigator.serviceWorker.ready, s = await w.pushManager.getSubscription();
+      (await w.getNotifications()).forEach((n) => String(n.tag).startsWith("req") && n.close());
+      if (s && id) await rpc("dl_live_off", { e: s.endpoint, s: id });
+    } catch (e) {
     }
+  };
+  function orderCall(o) {
+    const ride_ = o.kind === "ride", d = el("dialog", { class: "callbox order", tabIndex: -1, "aria-label": "New order, " + money(+o.fee) }), stop = ringtone(), b = (i, t2, cls, on) => el("div", { class: "cb" }, el("button", { class: "round " + cls, type: "button", "aria-label": t2, onclick: on }, ic(i)), el("span", {}, t2));
+    const end = (why) => {
+      if (!d.isConnected) return;
+      stop();
+      clearTimeout(t);
+      ringer = null;
+      d.close();
+      d.remove();
+      why && toast(why, { icon: "package", ms: 6e3 });
+    }, skip_ = () => {
+      skip.add(o.id);
+      hush(o.id);
+      end();
+      redraw();
+      marks();
+    };
+    d.append(el("div", { class: "ohead" }, mark_(), wordmark()), el("p", { class: "okind" }, ride_ ? "Incoming ride" : "Incoming package"), el("h2", { class: "disp num" }, money(+o.fee)), el("p", { class: "cst" }, [o.item && o.item.charAt(0).toUpperCase() + o.item.slice(1), "customer pays " + byHow(howOf(o, o.pay_by === "sender" ? "pickup" : "door"))].filter(Boolean).join(", ") + (+o.cash > 0 ? ". Collect " + money(+o.cash) + " for the item" : "")), el("div", { class: "obox" }, ab(o)), el("div", { class: "cbtns" }, b("x", "Skip", "end", skip_), b("check", "Accept", "yes", () => {
+      end();
+      take(o);
+    })));
+    d.addEventListener("cancel", (e) => {
+      e.preventDefault();
+      skip_();
+    });
+    document.body.append(d);
+    d.showModal();
+    d.focus();
+    const t = setTimeout(() => end("Missed order, " + money(+o.fee) + ". It is still in your list."), 42e3);
+    ringer = { id: o.id, end };
+    document.hidden || hush();
+    setTimeout(() => ringer && say_(ride_ ? "New ride request" : "New request"), 1700);
+    if (NATIVE) NATIVE.notify((ride_ ? "New ride: " : "New package: ") + money(+o.fee), (o.from || "Pickup") + " to " + (o.to || "drop-off"));
   }
   let reminded = false;
   function remind() {

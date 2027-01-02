@@ -4270,6 +4270,43 @@ function ping(soft) {
   } catch (e) {
   }
 }
+/* a phone-like ringtone: rising notes, again and again, with the phone shaking. Returns the way to stop it */
+function ringtone() {
+  const one = () => {
+    try {
+      navigator.vibrate && navigator.vibrate([700, 200, 700]);
+      if (!beepCtx) return;
+      beepCtx.resume();
+      const t0 = beepCtx.currentTime;
+      [[0, 784], [0.16, 988], [0.32, 1175], [0.48, 988], [0.8, 784], [0.96, 988], [1.12, 1175], [1.28, 1568]].forEach(([d, f]) => {
+        const o = beepCtx.createOscillator(), h = beepCtx.createOscillator(), g = beepCtx.createGain();
+        o.type = "triangle";
+        o.frequency.value = f;
+        h.frequency.value = f * 2;
+        g.gain.setValueAtTime(1e-3, t0 + d);
+        g.gain.exponentialRampToValueAtTime(0.5, t0 + d + 0.015);
+        g.gain.exponentialRampToValueAtTime(1e-3, t0 + d + 0.3);
+        o.connect(g);
+        h.connect(g);
+        g.connect(beepCtx.destination);
+        for (const n of [o, h]) {
+          n.start(t0 + d);
+          n.stop(t0 + d + 0.32);
+        }
+      });
+    } catch (e) {
+    }
+  };
+  one();
+  const t = setInterval(one, 2200);
+  return () => {
+    clearInterval(t);
+    try {
+      navigator.vibrate && navigator.vibrate(0);
+    } catch (e) {
+    }
+  };
+}
 function poll(fn, ms) {
   let t, stop = false, busy = null, again = false;
   const run = () => {
@@ -4641,7 +4678,7 @@ const hello = {
     store.set("hi", Date.now());
   },
   card(u, name, fresh) {
-    const n = this.first(name), c = el("div", { class: "greet", role: "status" }, this.face(u, name), el("div", { class: "grow" }, el("b", { class: "cut" }, (fresh ? "Welcome to Dropin" : "Welcome back") + (n ? ", " + n : "")), el("span", { class: "hint" }, alerts.page() === "rider" ? document.querySelector(".goline") ? "Ready when you are." : "Good to see you." : alerts.page() === "office" ? "Here is what is happening." : "Where are you going today?")));
+    const n = this.first(name), c = el("div", { class: "greet", role: "status" }, this.face(u, name), el("div", { class: "grow" }, wordmark(), el("b", { class: "cut" }, (fresh ? "Welcome to Dropin" : "Welcome back") + (n ? ", " + n : "")), el("span", { class: "hint" }, alerts.page() === "rider" ? document.querySelector(".goline") ? "Ready when you are." : "Good to see you." : alerts.page() === "office" ? "Here is what is happening." : "Where are you going today?")));
     document.body.append(c);
     setTimeout(() => c.classList.add("bye"), 3800);
     setTimeout(() => c.remove(), 4300);
@@ -4809,6 +4846,14 @@ function ic(n) {
 }
 const calm = () => matchMedia("(prefers-reduced-motion:reduce)").matches;
 let toastBox = null;
+/* the app icon with a small sign on its corner, and the written name: every alert carries both */
+const mark_ = (i) => el("span", { class: "mark_", "aria-hidden": "true" }, el("img", { src: appUrl("icon.svg"), alt: "", width: 48, height: 48 }), i && (i.nodeType ? i : ic(i)));
+const wordmark = () => {
+  const s = logo();
+  s.className = "wm";
+  s.setAttribute("aria-hidden", "true");
+  return s;
+};
 function toast(text, { kind = "", icon, ms = 4200, act, sub } = {}) {
   document.querySelectorAll(".toast").forEach((x) => x.remove());
   if (!toastBox) {
@@ -4822,7 +4867,7 @@ function toast(text, { kind = "", icon, ms = 4200, act, sub } = {}) {
   }
   for (const x of [...toastBox.children]) if (x.dataset.t === text) x.remove();
   while (toastBox.children.length > 2) toastBox.firstChild.remove();
-  const t = el("div", { class: "toast " + kind }, ic(icon || (kind === "bad" ? "triangle-alert" : kind === "ok" ? "circle-check" : "flag")), el("span", { class: "grow" }, text, sub && el("small", {}, sub)));
+  const t = el("div", { class: "toast " + kind }, mark_(icon || (kind === "bad" ? "triangle-alert" : kind === "ok" ? "check" : "flag")), el("span", { class: "grow" }, wordmark(), el("b", {}, text), sub && el("small", {}, sub)));
   t.dataset.t = text;
   const go = () => {
     if (!t.isConnected) return;
@@ -4970,7 +5015,7 @@ const voice = (() => {
   phoneVoice.subs.add(tell);
   function load() {
     if (!ctx || loading) return loading;
-    loading = fetch(appUrl("voice.json?v=55")).then((r) => {
+    loading = fetch(appUrl("voice.json?v=56")).then((r) => {
       if (!r.ok) throw 0;
       return r.json();
     }).then(async (j) => {
@@ -5076,7 +5121,7 @@ function nextPop() {
   const o = popQ.shift();
   const d = el("dialog", { class: "pop " + (o.kind === "bad" || o.kind === "warn" ? "bad" : ""), "aria-label": o.title });
   smooth(d);
-  d.append(el("div", { class: "in" }, el("h2", {}, o.title), o.text && el("p", {}, o.text), o.body, el("div", { class: "acts" }, (o.actions || [{ label: "OK", primary: true }]).map((a) => el(a.href ? "a" : "button", { class: (a.primary ? "primary " : a.quiet ? "quiet " : "") + "btn", type: a.href ? null : "button", href: a.href, target: a.href && /^https/.test(a.href) ? "_blank" : null, rel: a.href ? "noopener" : null, onclick: () => {
+  d.append(el("div", { class: "top_" }, mark_(o.icon), wordmark()), el("div", { class: "in" }, el("h2", {}, o.title), o.text && el("p", {}, o.text), o.body, el("div", { class: "acts" }, (o.actions || [{ label: "OK", primary: true }]).map((a) => el(a.href ? "a" : "button", { class: (a.primary ? "primary " : a.quiet ? "quiet " : "") + "btn", type: a.href ? null : "button", href: a.href, target: a.href && /^https/.test(a.href) ? "_blank" : null, rel: a.href ? "noopener" : null, onclick: () => {
     d.close();
     a.on && a.on();
   } }, a.icon && ic(a.icon), a.label)))));
