@@ -3080,6 +3080,40 @@ function drawSaved(map) {
   upd();
   map.attributionControl.addAttribution('&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors');
 }
+/* a satellite photo has no words on it, so our own names are written over it: areas from far, landmarks and streets from close */
+const LANDMARK = /^(University|College|Hospital|Market|Mall|Police|Fuel station|Bus stop or station|Hotel|Town hall|Attraction|Library|Junction|Station|Landmark|Square|Court|Fire station|Post office)$/;
+const nameRank = (p) => p[4] === "Town" ? 0 : p[3] ? 1 : LANDMARK.test(p[4]) || /junction$/i.test(p[0]) ? 2 : p[4] === "Street" ? 3 : p[4] ? 4 : 5;
+const NAME_Z = [10, 12, 15, 16, 16, 17];
+function satNames(map, image) {
+  map.createPane("names").style.cssText += "z-index:450;pointer-events:none";
+  const g = L.layerGroup().addTo(map);
+  const draw = () => {
+    g.clearLayers();
+    if (!map.hasLayer(image)) return;
+    const z = map.getZoom(), b = map.getBounds(), sz = map.getSize(), seen = new Set(), taken = [[sz.x / 2 - 20, sz.y / 2 - 52, sz.x / 2 + 20, sz.y / 2 + 4]];
+    if (inAccra(map.getCenter()) && !lists.accra) placeList("accra").then(draw);
+    const l = [];
+    for (const p of allPlaces()) {
+      const k = nameRank(p);
+      if (z >= NAME_Z[k] && b.contains([p[1], p[2]])) l.push([k, p]);
+    }
+    l.sort((x, y) => x[0] - y[0]);
+    for (const [k, p] of l) {
+      if (g.getLayers().length >= 60) break;
+      const t = p[0].length > 28 ? p[0].slice(0, 27).trim() + "…" : p[0], id = plain(t);
+      if (id.length < 3 || seen.has(id)) continue;
+      const at = map.latLngToContainerPoint([p[1], p[2]]), w = t.length * (k < 2 ? 7.6 : 6.3) / 2 + 5, dot = k === 2 || k > 3, top = at.y + (dot ? 5 : -10), box = [at.x - w, dot ? at.y - 5 : top, at.x + w, top + 20];
+      if (taken.some((q) => q[0] < box[2] && q[2] > box[0] && q[1] < box[3] && q[3] > box[1])) continue;
+      seen.add(id);
+      taken.push(box);
+      g.addLayer(L.marker([p[1], p[2]], { pane: "names", interactive: false, keyboard: false, icon: L.divIcon({ className: "", iconSize: [0, 0], html: el("div", { class: "sn r" + k + (dot ? " mk" : "") }, t) }) }));
+    }
+  };
+  map.on("moveend", draw);
+  image.on("add remove", () => setTimeout(draw));
+  Promise.all([placesReady(), pinsReady()]).then(draw);
+  draw();
+}
 let gState = "off", gWait = null;
 function loadGoogle() {
   if (!settings.googleKey) return Promise.resolve(false);
@@ -3147,6 +3181,7 @@ function leafletMap(host, c, z, sat) {
     });
   }
   (sat ? image : street).addTo(map);
+  satNames(map, image);
   under();
   savedAttach.add(under);
   const marks = L.layerGroup().addTo(map), lines = L.layerGroup().addTo(map), pins = /* @__PURE__ */ new Map();
@@ -4922,7 +4957,7 @@ const voice = (() => {
   phoneVoice.subs.add(tell);
   function load() {
     if (!ctx || loading) return loading;
-    loading = fetch(appUrl("voice.json?v=51")).then((r) => {
+    loading = fetch(appUrl("voice.json?v=52")).then((r) => {
       if (!r.ok) throw 0;
       return r.json();
     }).then(async (j) => {
