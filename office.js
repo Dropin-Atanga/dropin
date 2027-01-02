@@ -34,7 +34,10 @@ async function office() {
   hello.when("", null, () => true);
   $("#app").replaceChildren(sh.root);
   sh.over.append(logo(), el("button", { class: "round", type: "button", "aria-label": "Your account", onclick: () => {
-    const d = openDialog("Office", el("div", { class: "db stack" }, alerts.row(), modeRow(), el("a", { class: "btn", href: appUrl("") }, "Customer app"), el("a", { class: "btn", href: appUrl("rider/") }, "Rider app"), el("button", { type: "button", onclick: async () => {
+    const d = openDialog("Office", el("div", { class: "db stack" }, alerts.row(), modeRow(), el("a", { class: "btn", href: appUrl("") }, "Customer app"), el("a", { class: "btn", href: appUrl("rider/") }, "Rider app"), el("button", { type: "button", onclick: () => {
+      d.close();
+      priceForm();
+    } }, "Prices"), el("button", { type: "button", onclick: async () => {
       d.close();
       await auth.out();
       office();
@@ -248,6 +251,31 @@ async function office() {
     } catch (e) {
       box.replaceChildren(el("p", { class: "msg bad" }, e.message));
     }
+  }
+  /* what a trip costs: a starting price, then a price per km, plus a little more away from the main road */
+  async function priceForm() {
+    await loadRules();
+    if (!RULES.prices) return toast("The prices did not load. Check your internet.", { kind: "bad" });
+    const P = JSON.parse(JSON.stringify(RULES.prices)), show = el("div", { class: "stack", style: "gap:6px" }), m = el("div", { "aria-live": "polite" });
+    const num = (t, o, k, step) => el("label", {}, t, el("input", { type: "number", inputMode: "decimal", min: 0, step, value: o[k], oninput: (e) => {
+      o[k] = e.target.value === "" ? null : +e.target.value;
+      ex();
+    } }));
+    const fee = (kind, v, km, off) => feeFor(kind, v, km, [], P) + (off ? P["off" + off] : 0), ex = () => show.replaceChildren(el("h3", {}, "Examples"), el("table", { class: "rt num" }, el("tr", {}, ["", "Package", "Okada", "Car"].map((t) => el("th", {}, t))), ...[["1 km", 1, 0], ["2.5 km", 2.5, 0], ["2.5 km, off the road", 2.5, 1], ["4 km, far off", 4, 2], ["6.8 km, Junction to Sir Charles", 6.8, 0]].map(([t, k, o]) => el("tr", {}, el("td", {}, t), ...[["package", "bike"], ["ride", "bike"], ["ride", "car"]].map(([a, v]) => el("td", {}, money(fee(a, v, k, o))))))));
+    const box = (t, k) => el("div", { class: "loc" }, el("b", {}, t), num("Starting price, GH₵", P[k], "base", 1), el("div", { class: "row fill" }, num("Covers the first, km", P[k], "incl", 0.5), num("Then each km, GH₵", P[k], "km", 0.5)));
+    ex();
+    const go = el("button", { class: "primary big1", type: "button", onclick: async () => {
+      go.disabled = true;
+      try {
+        await rpc("dl_boss_prices", { d: P }, true);
+        await loadRules();
+        d.close();
+        toast("New prices are live", { kind: "ok" });
+      } catch (e) {
+        m.replaceChildren(el("p", { class: "msg bad" }, e.message));
+      }
+      go.disabled = false;
+    } }, "Save prices"), d = openDialog("Prices", el("div", { class: "db stack" }, show, box("Package by motorbike", "package"), box("Okada ride", "bike"), box("Car, ride or package", "car"), el("div", { class: "loc" }, el("b", {}, "Away from the main road in Winneba"), el("span", { class: "hint" }, "Added once to a trip. The main road is the Junction to Sir Charles through Windy Bay Avenue."), el("div", { class: "row fill" }, num("Over 400 m, GH₵", P, "off1", 1), num("Over 1.5 km, GH₵", P, "off2", 1))), m), el("div", { class: "foot" }, go), "tall");
   }
   /* places that are missing from the map. Once pinned, everybody finds them in the search */
   const KNOWN = { Winneba: ["Low Cost", "Yepemso", "Nkwantanan", "Kundum", "Abasraba", "Girls-Ase", "Gyatakrom", "Essuekyir", "Atakyedo", "Gyangyanadze"] };

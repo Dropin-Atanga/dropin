@@ -100,7 +100,10 @@ async function home() {
     quote = null;
     draw();
     pin();
-    const one = (v) => drive([D.from, D.to], Date.now(), v).then((r) => ({ s: r.legs[0].s, m: r.legs[0].m, path: r.path, km: Math.round(r.legs[0].m / 100) / 10, fee: feeFor(r.legs[0].m) }));
+    const kind = ride() ? "ride" : "package", one = (v) => Promise.all([drive([D.from, D.to], Date.now(), v), loadRules(6e4)]).then(([r]) => {
+      const km = Math.round(r.legs[0].m / 100) / 10;
+      return { s: r.legs[0].s, m: r.legs[0].m, path: r.path, km, fee: feeFor(kind, v, km, [D.from, D.to]) };
+    });
     try {
       const [bike, car] = await Promise.all([one("bike"), one("car").catch(() => null)]);
       if (n !== asking) return;
@@ -270,7 +273,7 @@ async function home() {
             draw();
             pin();
           } }, art(v), el("span", {}, el("b", { class: "nm_" }, t), el("span", { class: "hint" }, h), el("span", { class: "hint" }, closest(v) == null ? "" : closest(v) ? fmtT(closest(v)) + " away" : "None free now")), el("b", { class: "disp num" }, money(quote[v].fee))))) : el("div", { class: "rides" }, el("div", { class: "ride wait" }), el("div", { class: "ride wait" })),
-          el("div", { class: "facts num" }, el("span", { class: "grow" }, q ? q.km.toFixed(1) + " km, about " + fmtT(Math.max(60, q.s)) : ""), seeBtn())
+          el("div", { class: "facts num" }, el("span", { class: "grow" }, q ? q.km.toFixed(1) + " km, about " + fmtT(Math.max(60, q.s)) : "", q && offFee([D.from, D.to]) > 0 && el("span", { class: "hint", style: "display:block" }, "With " + money(offFee([D.from, D.to])) + " for going off the main road")), seeBtn())
         ),
         el("div", { class: "foot" }, el("button", { class: "primary big1", type: "button", disabled: !q, onclick: () => {
           D.step = 2;
@@ -329,12 +332,19 @@ async function home() {
         keep();
       }
       try {
-        const r = await rpc("dl_order", { p: { ref: D.ref, kind: "ride", people: D.people, from: D.from, to: D.to, km: q.km, vehicle: D.vehicle, my_phone: phoneIntl(D.my_phone), from_note: D.from_note.trim(), pay_how: D.pay_how } }, true);
+        const r = await rpc("dl_order", { p: { ref: D.ref, kind: "ride", people: D.people, from: D.from, to: D.to, km: q.km, fee: q.fee, vehicle: D.vehicle, my_phone: phoneIntl(D.my_phone), from_note: D.from_note.trim(), pay_how: D.pay_how } }, true);
         live = false;
         store.set("draft", { my_phone: D.my_phone, kind: "ride" });
         history.pushState(null, "", pageUrl() + "#t=" + r.token);
         track(r.token);
       } catch (e) {
+        if (/^The price is now/.test(e.message)) {
+          rulesAt = 0;
+          D.ref = "";
+          D.step = 1;
+          toast(e.message, { kind: "bad", ms: 8e3 });
+          return price();
+        }
         bad(e.message);
         go2.disabled = false;
         go2.textContent = label;
@@ -409,12 +419,19 @@ async function home() {
         keep();
       }
       try {
-        const r = await rpc("dl_order", { p: { ref: D.ref, from: D.from, to: D.to, km: q.km, vehicle: D.vehicle, vendor: shop ? shop.vendor : null, name: self ? me.name || "" : D.name.trim(), phone: phoneIntl(self ? D.my_phone : D.phone), my_phone: phoneIntl(D.my_phone), item: D.item.trim(), landmark: D.landmark.trim(), from_note: D.from_note.trim(), cash: D.cash === "" ? null : D.cash, pay_by: D.pay_by, pay_how: D.pay_how } }, true);
+        const r = await rpc("dl_order", { p: { ref: D.ref, from: D.from, to: D.to, km: q.km, fee: q.fee, vehicle: D.vehicle, vendor: shop ? shop.vendor : null, name: self ? me.name || "" : D.name.trim(), phone: phoneIntl(self ? D.my_phone : D.phone), my_phone: phoneIntl(D.my_phone), item: D.item.trim(), landmark: D.landmark.trim(), from_note: D.from_note.trim(), cash: D.cash === "" ? null : D.cash, pay_by: D.pay_by, pay_how: D.pay_how } }, true);
         live = false;
         store.set("draft", { my_phone: D.my_phone, kind: "package" });
         history.pushState(null, "", pageUrl() + "#t=" + r.token);
         track(r.token);
       } catch (e) {
+        if (/^The price is now/.test(e.message)) {
+          rulesAt = 0;
+          D.ref = "";
+          D.step = 1;
+          toast(e.message, { kind: "bad", ms: 8e3 });
+          return price();
+        }
         bad(e.message);
         go2.disabled = false;
         go2.textContent = "Request rider, " + money(fee);
@@ -576,7 +593,7 @@ async function track(token) {
       return toast("The road service did not answer. Try again.", { kind: "bad" });
     }
     wait && wait();
-    const now = data.stop, fee = +now.fee + feeFor(k * 1e3) - feeFor(now.km * 1e3);
+    const now = data.stop, ps = [now.from, now, ...now.via || []], K = R() ? "ride" : "package", V = now.vehicle || data.vehicle, fee = +now.fee + feeFor(K, V, k, [...ps, x]) - feeFor(K, V, +now.km, ps);
     popup({ title: "Add this stop?", body: el("div", { class: "stack" }, el("div", { class: "route" }, el("p", {}, el("i", { class: "dot v" }), el("span", {}, x.place))), el("p", {}, el("span", { class: "disp num", style: "font-size:26px" }, money(fee)), el("span", { class: "hint" }, " instead of " + money(+now.fee))), el("p", { class: "hint" }, who() + " must agree first." + (RULES.wait_rate > 0 ? " Waiting at the stop is free for " + RULES.wait_free + " minutes, then " + money(RULES.wait_rate) + " a minute." : ""))), actions: [{ label: "Ask " + who(), primary: true, on: () => act_("askstop", { lat: x.lat, lng: x.lng, place: x.place, km: k }) }, { label: "No, go back", quiet: true }] });
   }
   const endTrip = () => popup({ title: "End the trip here?", text: "You still pay the full " + money(toPay(data.stop)) + ", the same as going to " + D_() + ". " + who() + " stops where it is safe.", actions: [{ label: "End trip, pay " + money(toPay(data.stop)), primary: true, on: () => act_("end") }, { label: "Keep going", quiet: true }] });

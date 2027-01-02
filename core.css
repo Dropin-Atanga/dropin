@@ -806,3 +806,4 @@ html{--bar:#ffc800}html.light{--bar:#b87f00}
 .sn.mk{transform:translate(-50%,5px)}
 .sn.mk:before{content:"";position:absolute;left:50%;top:-9px;width:8px;height:8px;margin-left:-4px;border-radius:50%;background:#fff;box-shadow:0 0 0 1.5px #18181a}
 .sn.r2.mk:before{background:#ffc800}
+.rt{width:100%;border-collapse:collapse;font-size:14px}.rt th,.rt td{padding:7px 4px;text-align:right;border-bottom:1px solid var(--line,rgba(128,128,128,.3))}.rt th:first-child,.rt td:first-child{text-align:left}

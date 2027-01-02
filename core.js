@@ -4970,7 +4970,7 @@ const voice = (() => {
   phoneVoice.subs.add(tell);
   function load() {
     if (!ctx || loading) return loading;
-    loading = fetch(appUrl("voice.json?v=54")).then((r) => {
+    loading = fetch(appUrl("voice.json?v=55")).then((r) => {
       if (!r.ok) throw 0;
       return r.json();
     }).then(async (j) => {
@@ -5156,16 +5156,41 @@ function shell(snap = 0.55) {
 const money = (n) => "GH₵" + (Math.round(n * 100) % 100 ? (+n).toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : Math.round(n).toLocaleString("en-GB"));
 setTimeout(() => setPins(store.get("pins", [])));
 let RULES = store.get("rules", null) || { fee: 10, areas: [{ name: "Winneba", lat: 5.355, lng: -0.628, km: 6 }, { name: "Swedru", lat: 5.534, lng: -0.7, km: 6 }] };
-rpc("dl_rules").then((r) => {
+let rulesAt = 0;
+const loadRules = (max = 0) => Date.now() - rulesAt < max ? Promise.resolve() : rpc("dl_rules").then((r) => {
   if (r && r.areas) {
     RULES = r;
+    rulesAt = Date.now();
     store.set("rules", r);
   }
 }).catch(() => {
 });
+loadRules();
 const areaOf = (p) => p && okLL(p.lat, p.lng) && RULES.areas.find((a) => metres(a, p) <= a.km * 1e3) || null;
 const areaNames = () => RULES.areas.map((a) => a.name).join(", ").replace(/, ([^,]*)$/, " and $1"), OUT = { toString: () => "We deliver only in " + areaNames() + "." };
-const feeFor = (m) => Math.round(Math.round(m / 100) / 10 * RULES.fee * 100) / 100;
+/* metres from a place to the main road of its town; the database does the same sum */
+const offRoad = (p) => {
+  const r = (areaOf(p) || {}).road;
+  if (!r) return 0;
+  const kx = 111195 * Math.cos(p.lat * Math.PI / 180);
+  let best = 1 / 0;
+  for (let i = 0; i < r.length - 1; i++) {
+    const ax = (r[i][1] - p.lng) * kx, ay = (r[i][0] - p.lat) * 111195, bx = (r[i + 1][1] - p.lng) * kx, by = (r[i + 1][0] - p.lat) * 111195, l = (bx - ax) ** 2 + (by - ay) ** 2, t = l ? Math.min(1, Math.max(0, -(ax * (bx - ax) + ay * (by - ay)) / l)) : 0;
+    best = Math.min(best, Math.hypot(ax + t * (bx - ax), ay + t * (by - ay)));
+  }
+  return best;
+};
+/* kind: ride or package. Distances count in steps of 100 m, and prices are whole cedis */
+const offFee = (ps, P = RULES.prices) => {
+  const o = P ? Math.max(0, ...ps.map(offRoad)) : 0;
+  return !P ? 0 : o > P.far ? P.off2 : o > P.near ? P.off1 : 0;
+};
+const feeFor = (kind, v, km, ps, P = RULES.prices) => {
+  const tenths = Math.round(km * 10);
+  if (!P) return Math.round(tenths / 10 * RULES.fee * 100) / 100;
+  const x = P[v === "car" ? "car" : kind === "ride" ? "bike" : "package"];
+  return Math.round(+(x.base + Math.max(0, tenths - Math.round(x.incl * 10)) * x.km / 10).toFixed(6)) + offFee(ps, P);
+};
 let SKEW = 0;
 const setClock = (n) => {
   if (n) SKEW = Date.parse(n) - Date.now();
