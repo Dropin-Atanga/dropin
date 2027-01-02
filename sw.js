@@ -1,5 +1,5 @@
-const CACHE = "gate-to-gate-v57";
-const FILES = ["", "rider/", "office/", "core.css?v=57", "core.js?v=57", "office.js?v=57", "rider.js?v=57", "customer.js?v=57", "supabase.js", "places/winneba.json?v=57", "voice.json?v=57", "logo.svg", "logo-light.svg", "icon.svg", "fonts/overpass.woff2", "fonts/overpass-ext.woff2"];
+const CACHE = "gate-to-gate-v58";
+const FILES = ["", "rider/", "office/", "core.css?v=58", "core.js?v=58", "office.js?v=58", "rider.js?v=58", "customer.js?v=58", "supabase.js", "places/winneba.json?v=58", "voice.json?v=58", "logo.svg", "logo-light.svg", "icon.svg", "art/ring-bike.png", "art/ring-car.png", "art/ring-package.png", "fonts/overpass.woff2", "fonts/overpass-ext.woff2"];
 self.addEventListener("install", (e) => {
   self.skipWaiting();
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES.map((f) => self.registration.scope + f))).catch(() => {
@@ -37,7 +37,7 @@ self.addEventListener("push", (e) => e.waitUntil((async () => {
   if (!ios && m.g !== "test") for (const c of await self.clients.matchAll({ type: "window", includeUncontrolled: true })) if (c.focused && c.url.split("?")[0] === url.href || c.focused && !url.hash && new URL(c.url).pathname === url.pathname) return;
   // a running trip updates quietly in place
   const req = (/^req([\w-]{36})$/.exec(m.g || "") || [])[1], live = !!m.l, calling = /^(call|req)/.test(m.g || "") && m.s;
-  await self.registration.showNotification(m.t || "Dropin", { body: m.b || "Tap to open Dropin.", tag: m.g || "dropin", renotify: !live, requireInteraction: !!m.s, icon: self.registration.scope + "icon-512.png", badge: self.registration.scope + "badge.png", silent: live, actions: req ? [{ action: "take", title: "Accept" }, { action: "skip", title: "Skip" }] : [], vibrate: live ? undefined : calling ? [900, 250, 900, 250, 900, 250, 900, 250, 900] : [200, 100, 200], data: { url: url.href, live: m.l || req || "", req: req || "" } });
+  await self.registration.showNotification(m.t || "Dropin", { body: m.b || "Tap to open Dropin.", tag: m.g || "dropin", renotify: !live, requireInteraction: !!m.s, icon: self.registration.scope + "icon-512.png", badge: self.registration.scope + "badge.png", image: req ? self.registration.scope + "art/alert-" + (/ package /.test(m.t) ? "package" : / car /.test(m.t) ? "car" : "bike") + ".png" : undefined, silent: live, actions: req ? [{ action: "take", title: "Accept" }, { action: "skip", title: "Skip" }] : [], vibrate: live ? undefined : calling ? [900, 250, 900, 250, 900, 250, 900, 250, 900] : [200, 100, 200], data: { url: url.href, live: m.l || req || "", req: req || "" } });
 })()));
 /* swiped away: stop updating that trip on this phone */
 const DB = "https://fvcbmcerjwhefbuusjim.supabase.co", KEY = "sb_publishable_VfhBPU7B8TSDzk8uR5QCvw_C7j4yQeB";

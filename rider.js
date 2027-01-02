@@ -940,7 +940,7 @@ async function ride(token, mine) {
       redraw();
       marks();
     };
-    d.append(el("div", { class: "ohead" }, mark_(), wordmark()), el("p", { class: "okind" }, ride_ ? "Incoming ride" : "Incoming package"), el("h2", { class: "disp num" }, money(+o.fee)), el("p", { class: "cst" }, [o.item && o.item.charAt(0).toUpperCase() + o.item.slice(1), "customer pays " + byHow(howOf(o, o.pay_by === "sender" ? "pickup" : "door"))].filter(Boolean).join(", ") + (+o.cash > 0 ? ". Collect " + money(+o.cash) + " for the item" : "")), el("div", { class: "obox" }, ab(o)), el("div", { class: "cbtns" }, b("x", "Skip", "end", skip_), b("check", "Accept", "yes", () => {
+    d.append(el("div", { class: "ohead" }, mark_(), wordmark()), el("img", { class: "oart", src: appUrl("art/ring-" + (ride_ ? data.vehicle === "car" ? "car" : "bike" : "package") + ".png"), alt: "" }), el("p", { class: "okind" }, ride_ ? "Incoming ride" : "Incoming package"), el("h2", { class: "disp num" }, money(+o.fee)), el("p", { class: "cst" }, [o.item && o.item.charAt(0).toUpperCase() + o.item.slice(1), "customer pays " + byHow(howOf(o, o.pay_by === "sender" ? "pickup" : "door"))].filter(Boolean).join(", ") + (+o.cash > 0 ? ". Collect " + money(+o.cash) + " for the item" : "")), el("div", { class: "obox" }, ab(o)), el("div", { class: "cbtns" }, b("x", "Skip", "end", skip_), b("check", "Accept", "yes", () => {
       end();
       take(o);
     })));

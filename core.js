@@ -5015,7 +5015,7 @@ const voice = (() => {
   phoneVoice.subs.add(tell);
   function load() {
     if (!ctx || loading) return loading;
-    loading = fetch(appUrl("voice.json?v=57")).then((r) => {
+    loading = fetch(appUrl("voice.json?v=58")).then((r) => {
       if (!r.ok) throw 0;
       return r.json();
     }).then(async (j) => {
