@@ -209,7 +209,7 @@ async function home() {
     const who = me && await hello.user();
     if (!box.isConnected) return;
     if (err) return box.replaceChildren(el("p", { class: "msg" }, err), el("button", { type: "button", onclick: account }, "Try again"));
-    box.replaceChildren(...me ? [el("div", { class: "row nowrap" }, hello.mine(who, me.name, "customer"), el("div", { class: "grow" }, el("b", { class: "cut" }, me.name || "No name"), el("span", { class: "hint" }, me.phone ? local0(me.phone) : ""))), el("button", { type: "button", onclick: async () => {
+    box.replaceChildren(...me ? [el("div", { class: "row nowrap" }, hello.mine(who, me.name, "customer"), el("div", { class: "grow" }, el("b", { class: "cut" }, me.name || "No name"), el("span", { class: "hint" }, me.phone ? local0(me.phone) : ""))), ...me.office ? [officeBtn("primary big1")] : [], el("button", { type: "button", onclick: async () => {
       await auth.out();
       location.replace(pageUrl());
       location.reload();

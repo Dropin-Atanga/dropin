@@ -16,10 +16,17 @@ async function office() {
     return;
   }
   if (!ok) {
-    main.replaceChildren(...[el("h1", {}, "Office"), el("p", {}, inn ? "You are signed in" + (mail ? " as " + mail : "") + ". That is not the office account, so you cannot approve riders here. Sign out and use the Dropin office email." : "For Dropin staff. Sign in with the office email."), inn ? el("button", { class: "primary big1", type: "button", onclick: async () => {
+    main.replaceChildren(...[el("h1", {}, "Office"), el("p", {}, inn ? "You are signed in" + (mail ? " as " + mail : "") + ". That is not the office account, so you cannot approve riders here. Sign out and use the Dropin office email." : "For Dropin staff. Sign in with the office email."), !inn && store.has("g2g-account") && el("button", { class: "primary big1", type: "button", onclick: () => {
+      localStorage.setItem("g2g-same", "1");
+      location.reload();
+    } }, "Continue with the account on this phone"), inn ? el("button", { class: "primary big1", type: "button", onclick: async () => {
+      if (sameIn()) {
+        localStorage.removeItem("g2g-same");
+        return location.reload();
+      }
       await auth.out();
       office();
-    } }, "Sign out and switch account") : el("div", { class: "loc" }, accountForm("", office)), el("a", { class: "btn quiet", href: appUrl("") }, "I want to send a package")]);
+    } }, sameIn() ? "Use the office email" : "Sign out and switch account") : el("div", { class: "loc" }, accountForm("", office)), el("a", { class: "btn quiet", href: appUrl("") }, "I want to send a package")].filter(Boolean));
     return;
   }
   let pins = null, sub = "vendors", shops = null, shopErr = "", data = null, L_ = null, known = null, feedN = 8, tab = "live", map = null, sig = "", first = true, open = null;

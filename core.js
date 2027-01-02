@@ -3800,7 +3800,17 @@ async function rpc(fn, args = {}, signed) {
   }
   return j;
 }
-const authKey = () => document.body.classList.contains("office") ? "g2g-office" : "g2g-account";
+/* the office has its own sign-in. Office people who are already signed in to the app can carry that sign-in over, so they do it once */
+const inOffice = () => document.body.classList.contains("office");
+const sameIn = () => store.has("g2g-same") && !store.has("g2g-office") && store.has("g2g-account");
+const authKey = () => inOffice() && !sameIn() ? "g2g-office" : "g2g-account";
+const officeBtn = (cls) => el("button", { class: cls, type: "button", onclick: () => {
+  try {
+    localStorage.setItem("g2g-same", "1");
+  } catch (e) {
+  }
+  location.href = appUrl("office/");
+} }, ic("store"), "Open the office");
 const auth = {
   c: null,
   load: null,
@@ -3833,15 +3843,17 @@ const auth = {
   },
   /* leaves nothing personal on the phone: saved trips, drafts and places go too */
   async out() {
-    await Promise.race([alerts.off(authKey() === "g2g-office" ? ["office"] : ["customer", "rider"]).catch(() => {
+    await Promise.race([alerts.off(inOffice() ? sameIn() ? ["office", "customer", "rider"] : ["office"] : ["customer", "rider"]).catch(() => {
     }), new Promise((k) => setTimeout(k, 4e3))]);
     try {
       await (await this.client()).auth.signOut({ scope: "local" });
     } catch (e) {
     }
     try {
-      localStorage.removeItem(authKey());
-      if (authKey() !== "g2g-office") {
+      const k_ = authKey();
+      localStorage.removeItem(k_);
+      localStorage.removeItem("g2g-same");
+      if (k_ !== "g2g-office") {
         for (const k of Object.keys(localStorage)) if (/^g2g\.(ride\.|draft|recent|back)/.test(k)) localStorage.removeItem(k);
       }
     } catch (e) {
@@ -4100,8 +4112,9 @@ async function signedIn(role) {
     if (!await auth.token()) return null;
     const m = await rpc("dl_me", {}, true);
     auth.keep();
-    if (m.me && m.me.roles.includes(role)) return m.me;
-    return (await rpc("dl_join", { role }, true)).me;
+    const me = m.me && m.me.roles.includes(role) ? m.me : (await rpc("dl_join", { role }, true)).me;
+    if (me && m.office) me.office = true;
+    return me;
   } catch (e) {
     if (e.offline || store.has(authKey())) throw e;
     return null;
@@ -4957,7 +4970,7 @@ const voice = (() => {
   phoneVoice.subs.add(tell);
   function load() {
     if (!ctx || loading) return loading;
-    loading = fetch(appUrl("voice.json?v=53")).then((r) => {
+    loading = fetch(appUrl("voice.json?v=54")).then((r) => {
       if (!r.ok) throw 0;
       return r.json();
     }).then(async (j) => {
@@ -5936,7 +5949,7 @@ async function accountMenu(role, run) {
     if (await needAccount(role, "Sign in")) location.reload();
     return;
   }
-  const who = await hello.user(), d = openDialog("Your account", el("div", { class: "db stack" }, el("div", { class: "row nowrap" }, hello.mine(who, me.name, role), el("div", { class: "grow" }, el("b", { class: "cut" }, me.name || "No name"), el("span", { class: "hint" }, me.phone ? "+" + me.phone : ""))), alerts.row(), modeRow(), TOURS[role] && el("button", { type: "button", onclick: () => {
+  const who = await hello.user(), d = openDialog("Your account", el("div", { class: "db stack" }, el("div", { class: "row nowrap" }, hello.mine(who, me.name, role), el("div", { class: "grow" }, el("b", { class: "cut" }, me.name || "No name"), el("span", { class: "hint" }, me.phone ? "+" + me.phone : ""))), me.office && officeBtn("primary"), alerts.row(), modeRow(), TOURS[role] && el("button", { type: "button", onclick: () => {
     d.close();
     tour(role, who, me.name);
   } }, "How Dropin works"), role !== "rider" && el("a", { class: "btn", href: appUrl("rider/") }, "Drive with us"), role === "rider" && el("a", { class: "btn", href: appUrl("") }, "Book a ride or send a package"), el("button", { type: "button", onclick: async () => {
