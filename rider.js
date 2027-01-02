@@ -843,7 +843,7 @@ async function ride(token, mine) {
       });
     }
   }
-  const line_ = (s) => ({ api: (act2, a) => rpc("dl_call", { token, who: "rider", act: act2, stop: s.id, ...a }), name: T(s).who, phone: T(s).phone }), dial = (s) => callMenu(T(s).who, T(s).phone, () => makeCall(line_(s))), callBtn = (s) => el("button", { type: "button", onclick: () => dial(s) }, ic("phone"), T(s).shop ? "Call customer" : "Call");
+  const line_ = (s) => ({ api: (act2, a) => act2 === "ice" ? rpc("dl_ice", { token }) : rpc("dl_call", { token, who: "rider", act: act2, stop: s.id, ...a }), name: T(s).who, phone: T(s).phone }), dial = (s) => callMenu(T(s).who, T(s).phone, () => makeCall(line_(s))), callBtn = (s) => el("button", { type: "button", onclick: () => dial(s) }, ic("phone"), T(s).shop ? "Call customer" : "Call");
   const chatBtn = (s, c) => el("button", { class: c || "", type: "button", onclick: () => chat(s) }, ic("message-circle"), "Chat", unread(s) > 0 && el("span", { class: "badge" }, String(unread(s))));
   const nav = (t) => "https://www.google.com/maps/dir/?api=1&destination=" + t.lat + "%2C" + t.lng + "&travelmode=" + (data.vehicle === "bike" ? "two-wheeler" : "driving") + "&dir_action=navigate";
   async function go(s, quiet) {
@@ -1144,7 +1144,7 @@ async function ride(token, mine) {
         gate && t.ride && payStep(s, "door", toPay(s), redraw),
         gate && !t.ride && toPay(s) > 0 && el("p", { class: "disp num", style: "font-size:22px" }, paidOf(s, "door") ? money(toPay(s)) + " received" : "Collect " + money(toPay(s)) + " " + byHow(howOf(s, "door"))),
         gate && t.ride ? el("button", { class: "primary big1", type: "button", disabled: !paidOf(s, "door"), onclick: () => endTrip(s) }, ic("check"), "Finish trip") : gate ? el("button", { class: "primary big1", type: "button", onclick: () => handOver(s) }, ic("package"), "Hand over package") : el("button", { class: "primary big1", type: "button", onclick: () => arrive(s) }, ic("map-pin"), t.via ? "I am at the stop" : "I have arrived"),
-        el("div", { class: "row fill" }, chatBtn(s), t.phone && callBtn(s)),
+        el("div", { class: "row fill" }, chatBtn(s), callBtn(s)),
         waiting,
         el("details", {}, el("summary", {}, "Problem or other options"), el("div", { class: "stack", style: "padding-top:8px" }, ...[!gate && el("a", { class: "btn", href: nav(t), target: "_blank" }, "Open in Google Maps"), t.ride && t.drop && !gate && !s.end_ask && el("button", { type: "button", onclick: () => askEnd(s) }, "Ask to end the trip here"), el("button", { type: "button", onclick: () => problem(s) }, "Report a problem"), el("button", { class: "danger", type: "button", onclick: () => t.drop ? fail(s) : giveUp(s) }, t.ride ? t.drop ? "Stop the trip" : "Cancel this ride" : t.drop ? "Could not deliver" : "I cannot collect this")].filter(Boolean)))
       );

@@ -647,14 +647,16 @@ async function track(token) {
       v && !v.at && s.picked && !s.end_ask && el("button", { class: "quiet", type: "button", style: "justify-self:start", onclick: () => popup({ title: "Skip this stop?", text: "The price stays " + money(toPay(s)) + ".", actions: [{ label: "Skip " + v.place, primary: true, on: () => act_("skip") }, { label: "Keep the stop", quiet: true }] }) }, "Skip the stop at " + v.place)
     ];
   };
-  const ringer = (act, a) => call("dl_call", { token, who: "customer", act, ...a }), dial = () => callMenu(who(), data.rider_phone, () => makeCall({ api: ringer, name: who(), phone: data.rider_phone }));
+  /* an in-app call needs no phone number */
+  const canCall = () => data.rider && ["waiting", "next", "arrived"].includes(data.stop.status) && (!R() || me());
+  const ringer = (act, a) => act === "ice" ? rpc("dl_ice", { token }) : call("dl_call", { token, who: "customer", act, ...a }), dial = () => callMenu(who(), data.rider_phone, () => makeCall({ api: ringer, name: who(), phone: data.rider_phone }));
   function openChat() {
     const v = chatView({ me: "customer", quick: R() ? ["I am at the pickup", "I am coming out now", "Please call me"] : giver() ? [shop() ? "The order is ready" : "I am ready at the pickup", "Please call me", "Please handle it with care"] : ["I am coming out now", "Please call me", "Give it to the security", "I am not home yet"], send: async (t) => {
       await call("dl_customer_act", { token, act: "say", d: { body: t } });
       await P.now();
     } });
     const d = openDialog("Chat with " + (data.rider || "the rider"), el("div", { class: "db" }, v.node), "", "talk");
-    chatHead(d, who(), vehName(data.vehicle, data.kind) + (data.plate ? ", " + data.plate : ""), data.rider_phone && dial);
+    chatHead(d, who(), vehName(data.vehicle, data.kind) + (data.plate ? ", " + data.plate : ""), canCall() && dial);
     talk = v;
     d.addEventListener("close", () => {
       talk = null;
@@ -866,7 +868,7 @@ async function track(token) {
       s.dispute === "open" && el("p", { class: "msg" }, "Your problem is reported. The office is checking it."),
       !dead && !shut && (me() || !R() && alerts.state() === "off") && alerts.row(token, true),
       g === 0 && s.old && me() && !dead && el("button", { class: "primary big1", type: "button", onclick: () => rpc("dl_customer_act", { token, act: "again" }, true).then(() => P.now()).catch((e) => toast(e.message, { kind: "bad" })) }, "Try again"),
-      data.rider && !shut && el("div", { class: "drv" }, !(R() && me() && g === 1) && faceOf(token, data.proof, data.rider), el("div", { class: "grow" }, el("b", { class: "cut", style: "font-size:18px" }, data.rider), data.stars && el("span", { class: "hint cut" }, starText(data.stars)), el("span", { class: "hint cut" }, data.look && (g > 1 || !me()) ? data.look + ", " + vehName(data.vehicle, data.kind).toLowerCase() : vehName(data.vehicle, data.kind)), data.plate && (g > 1 || !me() || !R()) && el("div", { style: "margin-top:8px" }, plate_(data.plate))), chat && el("button", { class: "round", type: "button", "aria-label": "Chat" + (un ? ", " + un + " new" : ""), onclick: openChat, style: "position:relative" }, ic("message-circle"), un > 0 && el("span", { class: "badge", style: "position:absolute;top:-6px;right:-6px" }, String(un))), data.rider_phone && (!R() || me()) && el("button", { class: "round", type: "button", "aria-label": "Call " + who(), onclick: dial }, ic("phone"))),
+      data.rider && !shut && el("div", { class: "drv" }, !(R() && me() && g === 1) && faceOf(token, data.proof, data.rider), el("div", { class: "grow" }, el("b", { class: "cut", style: "font-size:18px" }, data.rider), data.stars && el("span", { class: "hint cut" }, starText(data.stars)), el("span", { class: "hint cut" }, data.look && (g > 1 || !me()) ? data.look + ", " + vehName(data.vehicle, data.kind).toLowerCase() : vehName(data.vehicle, data.kind)), data.plate && (g > 1 || !me() || !R()) && el("div", { style: "margin-top:8px" }, plate_(data.plate))), chat && el("button", { class: "round", type: "button", "aria-label": "Chat" + (un ? ", " + un + " new" : ""), onclick: openChat, style: "position:relative" }, ic("message-circle"), un > 0 && el("span", { class: "badge", style: "position:absolute;top:-6px;right:-6px" }, String(un))), canCall() && el("button", { class: "round", type: "button", "aria-label": "Call " + who(), onclick: dial }, ic("phone"))),
       g === 0 && can && el("button", { class: "danger", type: "button", onclick: cancel }, R() ? "Cancel ride" : "Cancel delivery"),
       R() && me() && !dead && g === 1 && (data.plate || s.code) && idCard(),
       !R() && me() && !dead && g === 1 && s.at_pickup && !s.got && waitBox(s.at_pickup, s.pick_m <= 150 && "pack"),

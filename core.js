@@ -5015,7 +5015,7 @@ const voice = (() => {
   phoneVoice.subs.add(tell);
   function load() {
     if (!ctx || loading) return loading;
-    loading = fetch(appUrl("voice.json?v=58")).then((r) => {
+    loading = fetch(appUrl("voice.json?v=59")).then((r) => {
       if (!r.ok) throw 0;
       return r.json();
     }).then(async (j) => {
@@ -5725,8 +5725,12 @@ function makeCall({ api, name, phone, id }) {
     tick = setInterval(f, 1e3);
   };
   async function peer() {
+    if (!navigator.mediaDevices || !window.RTCPeerConnection) throw new Error("This browser cannot make in-app calls. Open Dropin in Chrome or Safari.");
+    /* the relay carries the voice when the two phone networks cannot reach each other directly */
+    const relay = Promise.race([api("ice").catch(() => null), new Promise((r) => setTimeout(r, 4e3))]);
     mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
-    pc = new RTCPeerConnection({ iceServers: ICE() });
+    const more = await relay;
+    pc = new RTCPeerConnection({ iceServers: Array.isArray(more) && more.length ? more : ICE() });
     mic.getTracks().forEach((t) => pc.addTrack(t, mic));
     pc.ontrack = (e) => {
       audio.srcObject = e.streams[0];
